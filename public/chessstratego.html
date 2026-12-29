@@ -44,6 +44,7 @@
         <li><span class="lg-dot castle"></span>Castle target</li>
         <li><span class="lg-ring"></span>Revealed enemy piece</li>
         <li><span class="lg-eye">&#x1F441;</span>Your piece the enemy knows</li>
+        <li><span class="lg-dot absolve"></span>A bishop could absolve here</li>
       </ul>
       <p class="cs-tip">Tap a hidden enemy token to attach a private guess. Right-click works too.</p>
     </div>
@@ -56,6 +57,7 @@
       <h1 class="logo logo-sm">CHESS STRATEGO</h1>
       <span class="room-badge" id="roomBadge"></span>
       <button class="btn btn-mobile-toggle" id="btnToggleRail">🧾</button>
+      <button class="btn btn-sm btn-back" id="btnRemorse" hidden>🎲 Remorse</button>
       <button class="btn btn-sm btn-rules" id="btnRules">📜 Rules</button>
     </header>
 
@@ -67,16 +69,19 @@
         <div class="cs-lobby-hero">
           <span class="cs-hero-token">?</span>
           <div>
-            <h2>Hidden-identity chess</h2>
-            <p>Your pieces are secret. Bluff illegal moves. Call your opponent's bluffs. A wrong call costs you a random piece, and it might be your King.</p>
+            <h2 id="heroTitle">Hidden-identity chess</h2>
+            <p id="heroText">Your pieces are secret. Bluff illegal moves. Call your opponent's bluffs. A wrong call costs you a random piece, and it might be your King.</p>
           </div>
+        </div>
+        <div class="cs-setting-row"><label>Hidden identities</label>
+          <div class="cs-pills" data-key="hidden"><button data-val="true">On (bluffing)</button><button data-val="false">Off (standard chess)</button></div>
         </div>
         <div class="cs-setting-row"><label>Clock</label>
           <div class="cs-pills" data-key="clock">
             <button data-val="untimed">Untimed</button><button data-val="5+0">5+0</button><button data-val="10+0">10+0</button><button data-val="15+10">15+10</button>
           </div>
         </div>
-        <div class="cs-setting-row"><label>Call window</label>
+        <div class="cs-setting-row" data-need="hidden"><label>Call window</label>
           <div class="cs-pills" data-key="callWindowSec">
             <button data-val="10">10s</button><button data-val="15">15s</button><button data-val="20">20s</button><button data-val="30">30s</button>
           </div>
@@ -84,7 +89,7 @@
         <div class="cs-setting-row"><label>En passant</label>
           <div class="cs-pills" data-key="enPassant"><button data-val="true">On</button><button data-val="false">Off</button></div>
         </div>
-        <div class="cs-setting-row"><label>Reveal promotions</label>
+        <div class="cs-setting-row" data-need="hidden"><label>Reveal promotions</label>
           <div class="cs-pills" data-key="revealPromotions"><button data-val="true">On</button><button data-val="false">Off</button></div>
         </div>
         <div class="cs-setting-row"><label>Host plays</label>
@@ -92,6 +97,23 @@
         </div>
         <div class="cs-setting-row"><label>No-capture draw (moves each)</label>
           <div class="cs-pills" data-key="drawMoves"><button data-val="0">Off</button><button data-val="25">25</button><button data-val="50">50</button><button data-val="75">75</button></div>
+        </div>
+        <div class="cs-setting-row cs-remorse-row"><label>Remorse Mode <button class="cs-info-btn" id="btnRemorseInfoLobby" type="button" title="How Remorse Mode works">ⓘ rules</button></label>
+          <div class="cs-pills" data-key="remorse.enabled"><button data-val="false">Off</button><button data-val="true">On</button></div>
+        </div>
+        <div id="remorseOpts" class="cs-remorse-opts" hidden>
+          <div class="cs-setting-row"><label>Reaction visibility</label>
+            <div class="cs-pills" data-key="remorse.visibility"><button data-val="public">Public</button><button data-val="owner-only">Owner only</button></div>
+          </div>
+          <div class="cs-setting-row"><label>Absolve window (owner turns)</label>
+            <div class="cs-pills" data-key="remorse.absolveTurns"><button data-val="2">2</button><button data-val="3">3</button><button data-val="4">4</button></div>
+          </div>
+          <div class="cs-setting-row"><label>Promotion keeps reaction</label>
+            <div class="cs-pills" data-key="remorse.promotionKeepsReaction"><button data-val="true">On</button><button data-val="false">Off</button></div>
+          </div>
+          <div class="cs-setting-row"><label>Guilt-ridden effect</label>
+            <div class="cs-pills" data-key="remorse.guiltEffect"><button data-val="pacifist">Pacifist</button><button data-val="custom">Custom (later)</button></div>
+          </div>
         </div>
         <button class="btn btn-primary btn-lg" id="btnStart">Start Match</button>
         <p class="cs-hint" id="lobbyHint">Waiting for an opponent…</p>
@@ -115,6 +137,7 @@
           <div class="cs-board-msg" id="boardMsg" hidden></div>
           <div class="cs-banner" id="banner" hidden><div class="cs-banner-title" id="bannerTitle"></div><div class="cs-banner-sub" id="bannerSub"></div></div>
           <div class="cs-ghost-layer" id="ghostLayer"></div>
+          <div class="cs-dice-layer" id="diceLayer"></div>
           <svg class="cs-lens" id="lensLayer" viewBox="0 0 8 8" preserveAspectRatio="none" aria-hidden="true"></svg>
           <div class="cs-lens-pill" id="lensPill" hidden></div>
         </div>
@@ -212,6 +235,7 @@
     <p class="cs-result-reason" id="resultReason"></p>
     <div class="cs-result-meta" id="resultMeta"></div>
     <table class="cs-stats-table" id="resultStats"></table>
+    <div class="cs-result-rx" id="resultRemorse" hidden></div>
     <div class="cs-modal-actions">
       <button class="btn btn-primary" id="btnRematch">Rematch</button>
       <button class="btn btn-accent" id="btnViewBoard">View Board</button>
@@ -226,6 +250,30 @@
 
 <!-- Toast -->
 <div class="cs-toast" id="toast" hidden></div>
+
+<!-- Remorse rules card -->
+<div class="modal-overlay" id="remorseModal" style="display:none">
+  <div class="modal-card cs-rules cs-rx-card">
+    <h2>🎲 Remorse Mode</h2>
+    <p>A piece doesn't know how it feels about killing until it does it. The first time each piece captures, the server rolls a d6 and its <b>reaction</b> is permanent.</p>
+    <table class="cs-rx-table">
+      <tr><th>d6</th><th>Reaction</th><th>Effect</th></tr>
+      <tr><td>1</td><td>💔 Devastated</td><td>Cannot move, capture or castle. Move a bishop next to it within the absolve window or it <b>self-captures</b> (a King doing so loses the game).</td></tr>
+      <tr><td>2–3</td><td>😔 Guilt-ridden</td><td>Moves normally but can <b>never capture</b> again.</td></tr>
+      <tr><td>4–5</td><td>😐 Unaffected</td><td>Plays like orthodox chess.</td></tr>
+      <tr><td>6</td><td>😈 Psychopath</td><td>After each capture its owner gets <b>one extra move</b> with the same piece (no chaining). On its 3rd capture it gains <b>🩸 Bloodlust</b>: it may only move by capturing, and may capture friendly pieces (own King = you lose).</td></tr>
+    </table>
+    <h4>Details</h4>
+    <ul>
+      <li>Kings and pawns roll too. Promotion keeps the reaction unless the lobby says otherwise.</li>
+      <li>The countdown shows 3, 2, 1 at the end of each of the owner's turns. At 0 the piece self-captures and is revealed.</li>
+      <li>A friendly bishop ending a move next to a devastated piece absolves it for good. The bishop can't absolve itself, and gives itself away.</li>
+      <li>Immobilized pieces can still be captured and still block lines.</li>
+      <li>Chess Stratego: reactions are illegal-move generators. Moving a devastated piece, capturing with a pacifist, or moving a Bloodlust piece without capturing is a <b>bluff</b>, and can be called. A caught bluff voids the roll.</li>
+    </ul>
+    <button class="btn btn-primary" id="btnCloseRemorse">Got it</button>
+  </div>
+</div>
 
 <!-- Rules -->
 <div class="modal-overlay" id="rulesModal" style="display:none">

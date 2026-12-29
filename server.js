@@ -115,9 +115,9 @@ async function ensureFirestoreIndexes() {
 
 
 // For maze: lower score (time) is better. For all others: higher is better.
-const VALID_GAMES = new Set(['maze', 'tetris', 'tictactoe', 'bluffrummy', 'rami', 'pool', 'battleship', 'egame', 'snakesladders', 'uno', 'tanks', 'bomberman', 'minesweeper', 'barricade', 'td', 'ballescape', 'sudoku', 'geoguessr', 'memoryduel', 'cryptogram', 'cryptogram_easy', 'cryptogram_normal', 'cryptogram_hard', 'cryptogram_expert', 'domino', 'beatrush', 'hangman', 'wordle', 'chessstratego']);
+const VALID_GAMES = new Set(['maze', 'tetris', 'tictactoe', 'bluffrummy', 'rami', 'pool', 'battleship', 'egame', 'snakesladders', 'uno', 'tanks', 'bomberman', 'minesweeper', 'barricade', 'td', 'ballescape', 'sudoku', 'geoguessr', 'memoryduel', 'cryptogram', 'cryptogram_easy', 'cryptogram_normal', 'cryptogram_hard', 'cryptogram_expert', 'domino', 'beatrush', 'hangman', 'wordle', 'chessstratego', 'dungeon', 'phasmo']);
 const LOWER_IS_BETTER = new Set(['maze']);
-const WIN_INCREMENT_GAMES = new Set(['tictactoe', 'bluffrummy', 'rami', 'pool', 'battleship', 'egame', 'snakesladders', 'uno', 'tanks', 'bomberman', 'barricade', 'td', 'sudoku', 'geoguessr', 'memoryduel', 'cryptogram', 'domino', 'hangman', 'wordle', 'chessstratego']);
+const WIN_INCREMENT_GAMES = new Set(['tictactoe', 'bluffrummy', 'rami', 'pool', 'battleship', 'egame', 'snakesladders', 'uno', 'tanks', 'bomberman', 'barricade', 'td', 'sudoku', 'geoguessr', 'memoryduel', 'cryptogram', 'domino', 'hangman', 'wordle', 'chessstratego', 'dungeon', 'phasmo']);
 
 const ROOM_PW_SECRET = process.env.ROOM_PW_SECRET || 'arena-room-secret-default';
 function hashRoomPw(pw) { return createHmac('sha256', ROOM_PW_SECRET).update(pw).digest('hex'); }
@@ -146,7 +146,7 @@ const MIME = {
 const PUBLIC = path.join(__dirname, 'public');
 
 // Route /maze and /tetris to their HTML files
-const ROUTES = { '/': '/lobby.html', '/maze': '/maze.html', '/tetris': '/tetris.html', '/tictactoe': '/tictactoe.html', '/bluffrummy': '/bluffrummy.html', '/rami': '/rami.html', '/pool': '/pool.html', '/battleship': '/battleship.html', '/egame': '/egame.html', '/snakesladders': '/snakesladders.html', '/uno': '/uno.html', '/tanks': '/tanks.html', '/bomberman': '/bomberman.html', '/minesweeper': '/minesweeper.html', '/barricade': '/barricade.html', '/td': '/td.html', '/ballescape': '/ballescape.html', '/darkweb': '/darkweb.html', '/sudoku': '/sudoku.html', '/geoguessr': '/geoguessr.html', '/memoryduel': '/memoryduel.html', '/cryptogram': '/cryptogram.html', '/domino': '/domino.html', '/beatrush': '/beatrush.html', '/hangman': '/hangman.html', '/wordle': '/wordle.html', '/chessstratego': '/chessstratego.html' };
+const ROUTES = { '/': '/lobby.html', '/maze': '/maze.html', '/tetris': '/tetris.html', '/tictactoe': '/tictactoe.html', '/bluffrummy': '/bluffrummy.html', '/rami': '/rami.html', '/pool': '/pool.html', '/battleship': '/battleship.html', '/egame': '/egame.html', '/snakesladders': '/snakesladders.html', '/uno': '/uno.html', '/tanks': '/tanks.html', '/bomberman': '/bomberman.html', '/minesweeper': '/minesweeper.html', '/barricade': '/barricade.html', '/td': '/td.html', '/ballescape': '/ballescape.html', '/darkweb': '/darkweb.html', '/sudoku': '/sudoku.html', '/geoguessr': '/geoguessr.html', '/memoryduel': '/memoryduel.html', '/cryptogram': '/cryptogram.html', '/domino': '/domino.html', '/beatrush': '/beatrush.html', '/hangman': '/hangman.html', '/wordle': '/wordle.html', '/chessstratego': '/chessstratego.html', '/dungeon': '/dungeon.html', '/phasmo': '/phasmo.html' };
 
 const httpServer = http.createServer((req, res) => {
   const urlPath = req.url.split('?')[0];
@@ -207,6 +207,15 @@ const httpServer = http.createServer((req, res) => {
         if (!VALID_GAMES.has(game) || typeof score !== 'number' || !isFinite(score) || score < 0) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
           return res.end(JSON.stringify({ error: 'Invalid payload' }));
+        }
+        if (game === 'dungeon') {
+          // Dead End Codex results are authoritative on the server (lib/dungeon/session.js), never client-reported
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ error: 'Dungeon wins are recorded by the server' }));
+        }
+        if (game === 'phasmo') {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ error: 'Ghost hunt results are recorded by the server' }));
         }
         const decoded = await admin.auth().verifyIdToken(token);
         const uid = decoded.uid;
@@ -437,6 +446,20 @@ const httpServer = http.createServer((req, res) => {
         res.writeHead(500, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: err.message }));
       }
+    });
+    return;
+  }
+
+  // Ghost Hunt audio: the file names contain spaces, so decode the (basename-only) name here
+  if (req.method === 'GET' && urlPath.startsWith('/assets/phasmo_audio/')) {
+    let name = '';
+    try { name = decodeURIComponent(urlPath.slice('/assets/phasmo_audio/'.length)); } catch {}
+    const file = path.join(PUBLIC, 'assets', 'phasmo_audio', name);
+    if (name !== path.basename(name) || !name.endsWith('.wav')) { res.writeHead(404); return res.end('Not found'); }
+    fs.stat(file, (err, stat) => {
+      if (err) { res.writeHead(404); return res.end('Not found'); }
+      res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': stat.size, 'Cache-Control': 'public, max-age=604800' });
+      fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
     });
     return;
   }
@@ -783,14 +806,18 @@ function removeFromRoom(conn) {
     }
   }
   if (room.cs) csOnLeave(room, conn);
+  if (room.dd) dungeonHost.onLeave(room, conn);
+  if (room.ph) phasmoHost.onLeave(room, conn);
 
-  // Remove empty rooms
-  if (room.players.size === 0) {
+  // Remove empty rooms (dungeon and ghost-hunt rooms survive their reconnection grace period)
+  if (room.players.size === 0 && !(room.dd && dungeonHost.keepAlive(room)) && !(room.ph && phasmoHost.keepAlive(room))) {
     if (room.countdown) clearInterval(room.countdown);
+    if (room.dd) dungeonHost.dispose(room);
+    if (room.ph) phasmoHost.dispose(room);
     rooms.delete(conn.roomId);
   } else {
     // Don't reset status if an active game is still running
-    const hasActiveGame = (room.uno?.active) || (room.br?.active) || (room.sl?.active) || (room.rami?.roundActive) || (room.tanks?.active) || (room.bomberman?.active) || (room.minesweeper?.active) || (room.barricade?.active) || (room.td?.active) || (room.sudoku?.active) || (room.geo?.active) || (room.md?.active) || (room.cg?.active) || (room.domino?.active) || (room.beatrush?.active) || (room.hangman?.active) || (room.wordle?.active) || (room.cs?.active);
+    const hasActiveGame = (room.uno?.active) || (room.br?.active) || (room.sl?.active) || (room.rami?.roundActive) || (room.tanks?.active) || (room.bomberman?.active) || (room.minesweeper?.active) || (room.barricade?.active) || (room.td?.active) || (room.sudoku?.active) || (room.geo?.active) || (room.md?.active) || (room.cg?.active) || (room.domino?.active) || (room.beatrush?.active) || (room.hangman?.active) || (room.wordle?.active) || (room.cs?.active) || dungeonHost.isActive(room) || phasmoHost.isActive(room);
     if (!hasActiveGame) room.status = 'waiting';
   }
   conn.mode = 'lobby';
@@ -826,6 +853,47 @@ function checkBattleEnd(room) {
   }
 }
 
+// ── Dead End Codex (dungeon) host ───────────────────────────────
+const dungeonHost = require('./lib/dungeon/session').createHost({
+  send,
+  broadcastRoom,
+  broadcastLobby,
+  log,
+  getConn: (id) => conns.get(id),
+  getDb: () => (firestoreReady ? db : null),
+  recordWin: async (uid, displayName) => {
+    if (!firestoreReady || !uid) return;
+    try {
+      await db.collection('leaderboard').doc(`${uid}_dungeon`).set({
+        uid, displayName: String(displayName || 'Player').slice(0, 20), game: 'dungeon',
+        score: admin.firestore.FieldValue.increment(1),
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      }, { merge: true });
+    } catch (e) { log('warn', 'dungeon-win-save', { err: String(e.message || e).slice(0, 120) }); }
+  },
+  deleteRoom: (roomId) => { const r = rooms.get(roomId); if (r && r.players.size === 0) { rooms.delete(roomId); broadcastLobby(); } },
+});
+
+// ── Ghost Hunt (phasmo) host ────────────────────────────────────
+const phasmoHost = require('./lib/phasmo/session').createHost({
+  send,
+  broadcastRoom,
+  broadcastLobby,
+  log,
+  getDb: () => (firestoreReady ? db : null),
+  recordWin: async (uid, displayName) => {
+    if (!firestoreReady || !uid) return;
+    try {
+      await db.collection('leaderboard').doc(`${uid}_phasmo`).set({
+        uid, displayName: String(displayName || 'Player').slice(0, 20), game: 'phasmo',
+        score: admin.firestore.FieldValue.increment(1),
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      }, { merge: true });
+    } catch (e) { log('warn', 'phasmo-win-save', { err: String(e.message || e).slice(0, 120) }); }
+  },
+  deleteRoom: (roomId) => { const r = rooms.get(roomId); if (r && r.players.size === 0) { rooms.delete(roomId); broadcastLobby(); } },
+});
+
 // ── WebSocket ───────────────────────────────────────────────────
 const wss = new WebSocketServer({ server: httpServer });
 
@@ -848,6 +916,19 @@ wss.on('connection', (ws, req) => {
     if (!conn.verified && msg.type !== 'lobby' && msg.type !== 'join-room') {
       send(ws, { type: 'error', msg: 'Not authenticated' });
       ws.close();
+      return;
+    }
+
+    // Dead End Codex messages are handled by lib/dungeon/session.js (flat `dd-*` types)
+    if (typeof msg.type === 'string' && msg.type.startsWith('dd-')) {
+      const ddRoom = conn.roomId ? rooms.get(conn.roomId) : null;
+      if (ddRoom && ddRoom.type === 'dungeon') dungeonHost.handle(ddRoom, conn, msg);
+      return;
+    }
+    // Ghost Hunt messages are handled by lib/phasmo/session.js (flat `ph-*` types)
+    if (typeof msg.type === 'string' && msg.type.startsWith('ph-')) {
+      const phRoom = conn.roomId ? rooms.get(conn.roomId) : null;
+      if (phRoom && phRoom.type === 'phasmo') phasmoHost.handle(phRoom, conn, msg);
       return;
     }
 
@@ -886,9 +967,9 @@ wss.on('connection', (ws, req) => {
       }
 
       case 'create-room': {
-        const type = msg.gameType === 'tetris' ? 'tetris' : msg.gameType === 'tictactoe' ? 'tictactoe' : msg.gameType === 'bluffrummy' ? 'bluffrummy' : msg.gameType === 'rami' ? 'rami' : msg.gameType === 'pool' ? 'pool' : msg.gameType === 'battleship' ? 'battleship' : msg.gameType === 'egame' ? 'egame' : msg.gameType === 'snakesladders' ? 'snakesladders' : msg.gameType === 'uno' ? 'uno' : msg.gameType === 'tanks' ? 'tanks' : msg.gameType === 'bomberman' ? 'bomberman' : msg.gameType === 'minesweeper' ? 'minesweeper' : msg.gameType === 'barricade' ? 'barricade' : msg.gameType === 'td' ? 'td' : msg.gameType === 'sudoku' ? 'sudoku' : msg.gameType === 'geoguessr' ? 'geoguessr' : msg.gameType === 'memoryduel' ? 'memoryduel' : msg.gameType === 'cryptogram' ? 'cryptogram' : msg.gameType === 'domino' ? 'domino' : msg.gameType === 'beatrush' ? 'beatrush' : msg.gameType === 'hangman' ? 'hangman' : msg.gameType === 'wordle' ? 'wordle' : msg.gameType === 'chessstratego' ? 'chessstratego' : 'maze';
+        const type = msg.gameType === 'tetris' ? 'tetris' : msg.gameType === 'tictactoe' ? 'tictactoe' : msg.gameType === 'bluffrummy' ? 'bluffrummy' : msg.gameType === 'rami' ? 'rami' : msg.gameType === 'pool' ? 'pool' : msg.gameType === 'battleship' ? 'battleship' : msg.gameType === 'egame' ? 'egame' : msg.gameType === 'snakesladders' ? 'snakesladders' : msg.gameType === 'uno' ? 'uno' : msg.gameType === 'tanks' ? 'tanks' : msg.gameType === 'bomberman' ? 'bomberman' : msg.gameType === 'minesweeper' ? 'minesweeper' : msg.gameType === 'barricade' ? 'barricade' : msg.gameType === 'td' ? 'td' : msg.gameType === 'sudoku' ? 'sudoku' : msg.gameType === 'geoguessr' ? 'geoguessr' : msg.gameType === 'memoryduel' ? 'memoryduel' : msg.gameType === 'cryptogram' ? 'cryptogram' : msg.gameType === 'domino' ? 'domino' : msg.gameType === 'beatrush' ? 'beatrush' : msg.gameType === 'hangman' ? 'hangman' : msg.gameType === 'wordle' ? 'wordle' : msg.gameType === 'chessstratego' ? 'chessstratego' : msg.gameType === 'dungeon' ? 'dungeon' : msg.gameType === 'phasmo' ? 'phasmo' : 'maze';
         const name = String(msg.roomName || conn.name + "'s Room").slice(0, 30);
-        const max = type === 'tictactoe' || type === 'pool' || type === 'battleship' || type === 'egame' || type === 'geoguessr' || type === 'memoryduel' || type === 'cryptogram' || type === 'beatrush' || type === 'hangman' || type === 'wordle' || type === 'chessstratego' ? 2 : type === 'domino' ? Math.min(4, Math.max(2, parseInt(msg.maxPlayers) || 4)) : type === 'bluffrummy' || type === 'snakesladders' || type === 'barricade' ? Math.min(4, Math.max(2, parseInt(msg.maxPlayers) || 4)) : type === 'rami' ? Math.min(4, Math.max(1, parseInt(msg.maxPlayers) || 4)) : type === 'uno' ? Math.min(6, Math.max(2, parseInt(msg.maxPlayers) || 6)) : type === 'tanks' || type === 'bomberman' || type === 'minesweeper' || type === 'td' ? Math.min(4, Math.max(2, parseInt(msg.maxPlayers) || 4)) : type === 'sudoku' ? Math.min(6, Math.max(2, parseInt(msg.maxPlayers) || 4)) : Math.min(8, Math.max(2, parseInt(msg.maxPlayers) || 6));
+        const max = type === 'dungeon' ? Math.min(4, Math.max(1, parseInt(msg.maxPlayers) || 2)) : type === 'phasmo' ? Math.min(4, Math.max(1, parseInt(msg.maxPlayers) || 4)) : type === 'tictactoe' || type === 'pool' || type === 'battleship' || type === 'egame' || type === 'geoguessr' || type === 'memoryduel' || type === 'cryptogram' || type === 'beatrush' || type === 'hangman' || type === 'wordle' || type === 'chessstratego' ? 2 : type === 'domino' ? Math.min(4, Math.max(2, parseInt(msg.maxPlayers) || 4)) : type === 'bluffrummy' || type === 'snakesladders' || type === 'barricade' ? Math.min(4, Math.max(2, parseInt(msg.maxPlayers) || 4)) : type === 'rami' ? Math.min(4, Math.max(1, parseInt(msg.maxPlayers) || 4)) : type === 'uno' ? Math.min(6, Math.max(2, parseInt(msg.maxPlayers) || 6)) : type === 'tanks' || type === 'bomberman' || type === 'minesweeper' || type === 'td' ? Math.min(4, Math.max(2, parseInt(msg.maxPlayers) || 4)) : type === 'sudoku' ? Math.min(6, Math.max(2, parseInt(msg.maxPlayers) || 4)) : Math.min(8, Math.max(2, parseInt(msg.maxPlayers) || 6));
         const rawPw = msg.password ? String(msg.password).trim().slice(0, 30) : null;
         const passwordHash = rawPw ? hashRoomPw(rawPw) : null;
         const roomId = genRoomId();
@@ -939,9 +1020,18 @@ wss.on('connection', (ws, req) => {
         // Accept name from game page (new WS connection)
         if (msg.name) conn.name = String(msg.name).slice(0, 20);
 
+        // Dungeon rooms: authorise before touching anyone else's seat (a stranger must not evict a participant)
+        if (room.type === 'dungeon' && !dungeonHost.canJoin(room, conn)) {
+          send(ws, { type: 'error', msg: 'Game in progress — this room is locked' }); break;
+        }
+        // Ghost Hunt: a disconnected investigator's seat is held for them during the grace period
+        if (room.type === 'phasmo' && !phasmoHost.canJoin(room, conn)) {
+          send(ws, { type: 'error', msg: 'Room full' }); break;
+        }
+
         // Remove any duplicate in this room with the same name (page-refresh cleanup)
         for (const [existingId, existingP] of room.players) {
-          if (existingP.name === conn.name && existingId !== id) {
+          if (existingP.name === conn.name && existingId !== id && ((room.type !== 'dungeon' && room.type !== 'phasmo') || existingP.uid === conn.uid)) {
             const oldConn = conns.get(existingId);
             if (oldConn) { oldConn.mode = 'lobby'; oldConn.roomId = null; }
             room.players.delete(existingId);
@@ -1034,11 +1124,13 @@ wss.on('connection', (ws, req) => {
         if (room.type === 'chessstratego' && room.cs?.active && csFindRejoinSeat(room, conn) < 0) {
           send(ws, { type: 'error', msg: 'Game in progress — this room is locked' }); break;
         }
+        // Lock dungeon race/co-op rooms mid-game, except for players returning within the grace period
+        // (checked earlier, before the duplicate-name cleanup)
 
         removeFromRoom(conn); // leave any existing room
         conn.mode = 'room';
         conn.roomId = room.id;
-        room.players.set(id, { ws, name: conn.name, gameState: null });
+        room.players.set(id, { ws, name: conn.name, gameState: null, uid: conn.uid });
         send(ws, {
           type: 'room-joined', roomId: room.id, roomType: room.type,
           roomName: room.name, myId: id, players: roomPlayerList(room, id),
@@ -1081,6 +1173,10 @@ wss.on('connection', (ws, req) => {
         }
         // Chess Stratego: lobby config sync + seat rebind on reconnect
         if (room.type === 'chessstratego') csOnJoin(room, conn, id);
+        // Dead End Codex: resume a dungeon after a reconnect (60 s grace) or announce readiness
+        if (room.type === 'dungeon') dungeonHost.onJoin(room, conn);
+        // Ghost Hunt: load the hunter profile; rejoin a running contract or spectate it
+        if (room.type === 'phasmo') phasmoHost.onJoin(room, conn);
 
         // Restore BR hand on reconnect
         if (isBrReconnect) {
@@ -10394,14 +10490,43 @@ function csShuffle(a) {
   return a;
 }
 
+// Remorse Mode: every tunable rule lives here. The lobby only overrides the keys csSanitizeRemorse whitelists.
+const remorseConfig = Object.freeze({
+  enabled: false,
+  visibility: 'public',                 // 'public' | 'owner-only'
+  absolveTurns: 3,                      // owner turns a devastated piece has to be absolved
+  promotionKeepsReaction: true,
+  guiltEffect: 'pacifist',              // 'pacifist' | 'custom' (custom = hook, currently no restriction)
+  dieSides: 6,
+  reactionTable: Object.freeze(['devastated', 'guilt', 'guilt', 'unaffected', 'unaffected', 'psycho']), // index = roll - 1
+  psychoExtraMove: true,                // a psychopath that captures moves again with the same piece (never chains)
+  bloodlustAtCaptures: 3,               // psycho total captures before Bloodlust
+  absolveRadius: 1,                     // bishop must end its move within this many squares (8 directions)
+  options: Object.freeze({ visibility: ['public', 'owner-only'], absolveTurns: [2, 3, 4], guiltEffect: ['pacifist', 'custom'] }),
+});
+const CS_STANDARD_BACK = Object.freeze(['R', 'N', 'B', 'Q', 'K', 'B', 'N', 'R']);
+
+function csSanitizeRemorse(m) {
+  const d = remorseConfig, o = m && typeof m === 'object' ? m : {};
+  return {
+    enabled: !!o.enabled,
+    visibility: d.options.visibility.includes(o.visibility) ? o.visibility : d.visibility,
+    absolveTurns: d.options.absolveTurns.includes(Number(o.absolveTurns)) ? Number(o.absolveTurns) : d.absolveTurns,
+    promotionKeepsReaction: o.promotionKeepsReaction === undefined ? d.promotionKeepsReaction : !!o.promotionKeepsReaction,
+    guiltEffect: d.options.guiltEffect.includes(o.guiltEffect) ? o.guiltEffect : d.guiltEffect,
+  };
+}
+
 function csDefaultConfig() {
-  return { clock: 'untimed', callWindowSec: 15, enPassant: true, revealPromotions: false, startColor: 'random', drawMoves: 0 };
+  return { hidden: true, clock: 'untimed', callWindowSec: 15, enPassant: true, revealPromotions: false, startColor: 'random', drawMoves: 0, remorse: csSanitizeRemorse(null) };
 }
 
 function csSanitizeConfig(m) {
   const d = csDefaultConfig();
   if (!m || typeof m !== 'object') return d;
   return {
+    hidden: m.hidden === undefined ? d.hidden : !!m.hidden,
+    remorse: csSanitizeRemorse(m.remorse),
     clock: Object.prototype.hasOwnProperty.call(CS_CLOCKS, m.clock) ? m.clock : d.clock,
     callWindowSec: [10, 15, 20, 30].includes(Number(m.callWindowSec)) ? Number(m.callWindowSec) : d.callWindowSec,
     enPassant: m.enPassant === undefined ? d.enPassant : !!m.enPassant,
@@ -10412,8 +10537,8 @@ function csSanitizeConfig(m) {
 }
 
 // Orthodox destinations for the piece on `from` (no check rules exist in this variant).
-// `ep` = { sq, victim, c } en-passant target or null.
-function csPieceTargets(board, from, ep) {
+// `ep` = { sq, victim, c } en-passant target or null. `capAll` lets the piece capture its own side (Bloodlust).
+function csPieceTargets(board, from, ep, capAll) {
   const p = board[from];
   if (!p) return [];
   const out = [];
@@ -10430,13 +10555,13 @@ function csPieceTargets(board, from, ep) {
       const f = f0 + df;
       if (!on(f, r1)) continue;
       const s = r1 * 8 + f;
-      if (board[s] && board[s].c !== p.c) out.push(s);
+      if (board[s] && (capAll || board[s].c !== p.c)) out.push(s);
       else if (!board[s] && ep && ep.sq === s && ep.c !== p.c) out.push(s);
     }
   } else if (p.t === 'N' || p.t === 'K') {
     for (const [df, dr] of p.t === 'N' ? CS_KNIGHT : CS_KING_DIRS) {
       const f = f0 + df, r = r0 + dr;
-      if (on(f, r) && (!board[r * 8 + f] || board[r * 8 + f].c !== p.c)) out.push(r * 8 + f);
+      if (on(f, r) && (!board[r * 8 + f] || capAll || board[r * 8 + f].c !== p.c)) out.push(r * 8 + f);
     }
   } else {
     const dirs = p.t === 'R' ? CS_ROOK_DIRS : p.t === 'B' ? CS_BISHOP_DIRS : CS_KING_DIRS;
@@ -10444,13 +10569,58 @@ function csPieceTargets(board, from, ep) {
       let f = f0 + df, r = r0 + dr;
       while (on(f, r)) {
         const s = r * 8 + f;
-        if (board[s]) { if (board[s].c !== p.c) out.push(s); break; }
+        if (board[s]) { if (capAll || board[s].c !== p.c) out.push(s); break; }
         out.push(s);
         f += df; r += dr;
       }
     }
   }
   return out;
+}
+
+function csIsCapture(board, from, to, ep) {
+  if (board[to]) return true;
+  const p = board[from];
+  return !!(p && p.t === 'P' && ep && to === ep.sq && ep.c !== p.c && (to & 7) !== (from & 7));
+}
+
+// ── Remorse helpers: reaction state lives on the piece objects, so board snapshots roll it back too ──
+const csFreshRx = () => ({ reaction: null, captureCount: 0, bloodlust: false, absolveTurnsLeft: 0, forgiven: false, rollTurn: -1 });
+const csDevastated = p => p.reaction === 'devastated' && !p.forgiven;
+const csBloodlusted = p => p.reaction === 'psycho' && p.bloodlust;
+function csCanCapture(cs, p) {
+  if (!cs.remorse) return true;
+  if (csDevastated(p)) return false;
+  return !(p.reaction === 'guilt' && cs.rc.guiltEffect === 'pacifist');
+}
+
+// Destinations the piece may legally use: orthodox geometry narrowed by its reaction.
+function csLegalTargets(cs, from, ep) {
+  const p = cs.board[from];
+  if (!p) return [];
+  if (!cs.remorse) return csPieceTargets(cs.board, from, ep);
+  if (csDevastated(p)) return [];
+  const lust = csBloodlusted(p);
+  let t = csPieceTargets(cs.board, from, ep, lust);
+  if (lust) t = t.filter(s => csIsCapture(cs.board, from, s, ep));
+  else if (!csCanCapture(cs, p)) t = t.filter(s => !csIsCapture(cs.board, from, s, ep));
+  return t;
+}
+
+function csCastleLegalRx(cs, k, s) {
+  if (!csCastleLegal(cs.board, k, s)) return false;
+  return !cs.remorse || [cs.board[k], cs.board[s]].every(p => !csDevastated(p) && !p.bloodlust);
+}
+
+function csHasMove(cs, seat) {
+  const ep = cs.config.enPassant ? cs.ep : null;
+  for (let sq = 0; sq < 64; sq++) {
+    const x = cs.board[sq];
+    if (!x || x.c !== seat) continue;
+    if (csLegalTargets(cs, sq, ep).length) return true;
+    if (x.t === 'K') for (let s = 0; s < 64; s++) if (cs.board[s]?.c === seat && cs.board[s].t === 'R' && csCastleLegalRx(cs, sq, s)) return true;
+  }
+  return false;
 }
 
 // Castling geometry (any distance): rook slides next to the king, king hops over it.
@@ -10559,6 +10729,11 @@ function csPickable(cs, picker) {
 function csLogView(cs, seat) {
   const over = cs.phase === 'over';
   return cs.log.map(e => {
+    if (e.kind === 'rx') {
+      const known = over || e.c === seat || cs.revealed.has(e.pid);
+      const masked = cs.rc.visibility === 'owner-only' && e.c !== seat && !over && ['roll', 'devastated', 'bloodlust', 'countdown', 'absolved'].includes(e.ev);
+      return { kind: 'rx', ev: e.ev, c: e.c, sq: e.sq, t: known ? e.t : null, roll: masked ? null : e.roll, reaction: masked ? null : e.reaction, left: masked ? null : e.left, masked, void: !!e.void };
+    }
     if (e.kind !== 'move') return e;
     const known = over || e.c === seat || cs.revealed.has(e.pid);
     const o = { kind: 'move', n: e.n, c: e.c, from: e.from, to: e.to, t: known ? e.t : null, cap: e.cap, castle: e.castle, called: e.called };
@@ -10576,6 +10751,9 @@ function csView(cs, seat) {
     const own = x.c === seat, rv = cs.revealed.has(x.id);
     const o = { id: x.id, c: x.c, t: own || rv || over ? x.t : null, rv };
     if (own) o.mv = x.moved;
+    if (cs.remorse && x.reaction && (own || over || cs.rc.visibility === 'public')) {
+      o.rx = { r: x.reaction, cc: x.captureCount, bl: x.bloodlust, tl: x.absolveTurnsLeft, fg: x.forgiven };
+    }
     return o;
   });
   const v = {
@@ -10587,17 +10765,19 @@ function csView(cs, seat) {
     pending: cs.pending ? { mover: cs.pending.mover, from: cs.pending.from, to: cs.pending.to, kingCapture: cs.pending.kingCapture, remainingMs: Math.max(0, cs.pending.deadline - now) } : null,
     blindPick: cs.blindPick ? { picker: cs.blindPick.picker, remainingMs: Math.max(0, cs.blindPick.deadline - now), tokens: cs.blindPick.picker === seat ? csPickable(cs, seat) : null } : null,
     log: csLogView(cs, seat),
+    extra: cs.extra ? { seat: cs.extra.seat, id: cs.extra.pieceId } : null,
   };
   if (cs.phase === 'setup') v.setup = { placements: cs.placements[seat], ready: cs.ready.slice(), remainingMs: Math.max(0, cs.setupDeadline - now) };
   if (cs.phase === 'play' && cs.turn === seat && !cs.blindPick && !cs.pending?.kingCapture) {
     // Legal moves derived only from public occupancy + own pieces; en passant is offered only when
     // the double-stepping token is known to be a pawn, otherwise it is flagged as "maybe".
     const legal = {}, castles = [], epMaybe = [];
+    const only = cs.extra ? cs.extra.pieceId : null; // psychopath extra move: only that piece may act
     cs.board.forEach((x, sq) => {
-      if (!x || x.c !== seat) return;
-      const t = csPieceTargets(cs.board, sq, null);
+      if (!x || x.c !== seat || (only !== null && x.id !== only)) return;
+      const t = csLegalTargets(cs, sq, null);
       if (t.length) legal[sq] = t;
-      if (x.t === 'K') cs.board.forEach((y, s) => { if (y && y.c === seat && y.t === 'R' && csCastleLegal(cs.board, sq, s)) castles.push({ from: sq, to: s }); });
+      if (x.t === 'K' && only === null) cs.board.forEach((y, s) => { if (y && y.c === seat && y.t === 'R' && csCastleLegalRx(cs, sq, s)) castles.push({ from: sq, to: s }); });
     });
     const lm = cs.lastMove;
     if (cs.config.enPassant && lm && lm.c !== seat && !lm.castle && (lm.from & 7) === (lm.to & 7) && (lm.to >> 3) - (lm.from >> 3) === (lm.c === 0 ? 2 : -2)) {
@@ -10609,7 +10789,7 @@ function csView(cs, seat) {
             const f = (lm.to & 7) + df;
             if (f < 0 || f > 7) continue;
             const s = (lm.to & ~7) + f, y = cs.board[s];
-            if (!y || y.c !== seat || y.t !== 'P') continue;
+            if (!y || y.c !== seat || y.t !== 'P' || !csCanCapture(cs, y) || (only !== null && y.id !== only)) continue;
             if (known) (legal[s] = legal[s] || []).push(mid);
             else epMaybe.push({ from: s, to: mid });
           }
@@ -10647,12 +10827,22 @@ function csStartSetup(room, rematch) {
     paused: 0, timers: {}, discTimer: null,
     moveNo: 0, noCapture: 0, log: [], stats: [csNewStats(), csNewStats()], luckyGuess: false,
     startedAt: Date.now(), result: null,
+    rc: { ...remorseConfig, ...(config.remorse || {}) }, remorse: !!config.remorse?.enabled, extra: null, turnSeq: 0,
+    rxStats: [{ absolved: 0, selfCaptured: 0, extraMoves: 0 }, { absolved: 0, selfCaptured: 0, extraMoves: 0 }],
   };
   room.status = 'playing';
   broadcastLobby();
+  log('info', 'cs-setup', { roomId: room.id, white: cs.seats[0].name, black: cs.seats[1].name, rematch: !!rematch, clock: config.clock, hidden: config.hidden, remorse: cs.remorse });
+  if (!config.hidden) {
+    // Open (standard) chess: fixed orthodox layout, no setup phase
+    for (let s = 0; s < 2; s++) {
+      CS_STANDARD_BACK.forEach((t, f) => { cs.placements[s][(s === 0 ? 0 : 56) + f] = t; cs.placements[s][(s === 0 ? 8 : 48) + f] = 'P'; });
+    }
+    csBeginPlay(room);
+    return;
+  }
   csEmit(room, rematch ? 'cs-rematch-start' : 'cs-setup-start', { setupMs: CS_SETUP_MS });
   csArm(room);
-  log('info', 'cs-setup', { roomId: room.id, white: cs.seats[0].name, black: cs.seats[1].name, rematch: !!rematch, clock: config.clock });
 }
 
 function csFillLayout(grid, seat) {
@@ -10676,14 +10866,16 @@ function csBeginPlay(room) {
   for (let s = 0; s < 2; s++) {
     for (let sq = 0; sq < 64; sq++) {
       const t = cs.placements[s][sq];
-      if (t) cs.board[sq] = { id: ids[k++], c: s, t, moved: false };
+      if (t) cs.board[sq] = { id: ids[k++], c: s, t, moved: false, ...csFreshRx() };
     }
   }
+  if (!cs.config.hidden) cs.board.forEach(x => { if (x) cs.revealed.add(x.id); });
   cs.phase = 'play';
   cs.ready = [true, true];
   cs.turn = 0;
   csRun(cs, 0);
   cs.log.push({ kind: 'sys', text: 'Game started. White moves first.' });
+  if (cs.remorse) cs.log.push({ kind: 'sys', text: 'Remorse Mode is on: every piece rolls a d6 on its first capture.' });
   csEmit(room, 'cs-game-start', { firstTurn: 0 });
   csArm(room);
   log('info', 'cs-play', { roomId: room.id });
@@ -10697,14 +10889,20 @@ function csMove(room, seat, msg, ws) {
   if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || from > 63 || to < 0 || to > 63 || from === to) return csErr(ws, 'Invalid move');
   const board = cs.board, p = board[from];
   if (!p || p.c !== seat) return csErr(ws, 'That is not your piece');
+  if (cs.extra && p.id !== cs.extra.pieceId) return csErr(ws, 'Only the psychopath may move now');
   const castle = !!msg.castle;
+  if (castle && cs.extra) return csErr(ws, 'Castling is not possible during an extra move');
   const geom = castle ? csCastleGeom(board, from, to) : null;
   if (castle && !geom) return csErr(ws, 'Castling is not possible there');
-  if (!castle && board[to] && board[to].c === seat) return csErr(ws, 'You cannot move onto your own piece');
+  if (!castle && board[to] && board[to].c === seat && !(cs.remorse && csBloodlusted(p))) return csErr(ws, 'You cannot move onto your own piece');
 
-  cs.pending = null; // moving silently accepts the opponent's previous move
   const ep = cs.config.enPassant ? cs.ep : null;
-  const wasLegal = castle ? csCastleLegal(board, from, to) : csPieceTargets(board, from, ep).includes(to);
+  const wasLegal = castle ? csCastleLegalRx(cs, from, to) : csLegalTargets(cs, from, ep).includes(to);
+  if (!wasLegal && !cs.config.hidden) return csErr(ws, 'Illegal move');
+  cs.pending = null; // moving silently accepts the opponent's previous move
+  const wasExtra = !!cs.extra;
+  const prevSteps = cs.extra ? cs.extra.steps : [];
+  cs.extra = null;
   const snapshot = structuredClone({ board, captured: cs.captured });
   const typeBefore = p.t;
   const revealedIds = [];
@@ -10732,6 +10930,7 @@ function csMove(room, seat, msg, ws) {
       promo = CS_PROMOS.includes(msg.promotion) ? msg.promotion : 'Q';
       p.t = promo;
       if (cs.config.revealPromotions) revealedIds.push(p.id);
+      if (cs.remorse && !cs.rc.promotionKeepsReaction) Object.assign(p, csFreshRx());
     }
   }
   for (const rid of revealedIds) cs.revealed.add(rid);
@@ -10750,18 +10949,162 @@ function csMove(room, seat, msg, ws) {
   }) - 1;
   cs.stats[seat].moves++;
   if (!wasLegal) cs.stats[seat].bluffs++;
-  if (cs.clocks) cs.clocks[seat] += cs.inc;
-  cs.turn = 1 - seat;
-  csRun(cs, cs.turn);
+  if (cs.clocks && !wasExtra) cs.clocks[seat] += cs.inc;
   const kingCapture = captured?.t === 'K';
+  const step = { from, to: dest, wasLegal, snapshot, logIdx, kingCapture, rxLog: [] };
+  const steps = prevSteps.concat(step);
+  const rx = csApplyReactions(room, seat, p, dest, captured, step, wasExtra);
+  const turnId = cs.turnSeq;
+  const extraGranted = rx.extra === 'granted';
+  if (extraGranted) cs.extra = { seat, pieceId: p.id, steps };
+  else { cs.turn = 1 - seat; cs.turnSeq++; csRun(cs, cs.turn); }
   const callWindowMs = cs.config.callWindowSec * 1000;
-  cs.pending = { mover: seat, from, to: dest, pieceId: p.id, wasLegal, snapshot, revealedIds, logIdx, kingCapture, deadline: Date.now() + callWindowMs };
+  if (cs.config.hidden && !extraGranted) {
+    cs.pending = { mover: seat, from, to: dest, pieceId: p.id, wasLegal: steps.every(s => s.wasLegal), steps, turnId, kingCapture, deadline: Date.now() + callWindowMs };
+  }
+  const pieceRef = { id: p.id, sq: dest };
   csEmit(room, 'cs-move-result', s => ({
-    from, to: dest, castle: castleInfo, captured, revealed: revealedIds, kingCaptured: kingCapture, callWindowMs,
+    from, to: dest, castle: castleInfo, captured, revealed: revealedIds, kingCaptured: kingCapture && cs.config.hidden, callWindowMs: cs.config.hidden ? callWindowMs : 0,
     promoted: promo && (s === seat || cs.config.revealPromotions) ? promo : null,
+    extraMove: wasExtra,
+    reaction: cs.remorse ? {
+      pieceRef, rolled: !!rx.roll, extra: rx.extra, absolved: rx.absolved.length,
+      roll: rx.roll && (s === seat || cs.rc.visibility === 'public') ? rx.roll.roll : null,
+      reaction: rx.roll && (s === seat || cs.rc.visibility === 'public') ? rx.roll.reaction : null,
+    } : null,
   }));
+  if (rx.roll) {
+    csEmitRx(room, 'cs-reaction-roll', seat, { pieceRef, c: seat, roll: rx.roll.roll, reaction: rx.roll.reaction }, { pieceRef, c: seat, roll: null, reaction: null });
+    if (rx.roll.reaction === 'devastated') csEmitRx(room, 'cs-devastated-countdown', seat, { pieceRef, turnsLeft: p.absolveTurnsLeft }, null);
+  }
+  if (rx.bloodlust) csEmitRx(room, 'cs-bloodlust-awarded', seat, { pieceRef, captures: p.captureCount }, null);
+  for (const a of rx.absolved) {
+    csEmitRx(room, 'cs-piece-absolved', seat, { pieceRef: { id: a.id, sq: a.sq }, absolverRef: pieceRef }, null);
+  }
+  if (wasExtra) csEmit(room, 'cs-extra-move-used', { pieceRef, c: seat });
+  if (extraGranted) {
+    csSendSeat(room, seat, { type: 'cs-extra-move-granted', pieceRef, view: csView(cs, seat) });
+    csSendSeat(room, 1 - seat, { type: 'cs-state', view: csView(cs, 1 - seat) });
+  }
+  if (captured?.t === 'K' && captured.c === seat) { csGameOver(room, 1 - seat, 'own_king_captured'); return; }
+  if (kingCapture && !cs.config.hidden) { csGameOver(room, seat, 'king_captured'); return; }
+  if (!extraGranted) {
+    csEndTurnEffects(room, seat, turnId, false);
+    if (cs.phase === 'over') return;
+    csSettleTurn(room);
+    if (cs.phase === 'over') return;
+  }
   if (!kingCapture && cs.config.drawMoves && cs.noCapture >= cs.config.drawMoves * 2) { csGameOver(room, null, 'no_capture'); return; }
   csArm(room);
+}
+
+// ── Remorse resolution ──
+const csRef = (p, sq) => ({ id: p.id, sq });
+function csRxLog(cs, step, entry) {
+  const i = cs.log.push({ kind: 'rx', ...entry }) - 1;
+  if (step) step.rxLog.push(i);
+}
+// Public events are sent to both seats. With owner-only visibility, `mask` is what the opponent gets (null = nothing but a state refresh).
+function csEmitRx(room, type, owner, payload, mask) {
+  const cs = room.cs, hide = cs.rc.visibility === 'owner-only' && mask !== undefined;
+  for (let s = 0; s < 2; s++) {
+    if (s !== owner && hide && mask === null) csSendSeat(room, s, { type: 'cs-state', view: csView(cs, s) });
+    else csSendSeat(room, s, { type, ...(s !== owner && hide ? mask : payload), view: csView(cs, s) });
+  }
+}
+function csRoll(cs) {
+  const roll = randomInt(1, cs.rc.dieSides + 1);
+  return { roll, reaction: cs.rc.reactionTable[roll - 1] };
+}
+
+// Applies roll / bloodlust / absolution / extra-move decision for one finished move. State only; the caller emits.
+function csApplyReactions(room, seat, p, sq, captured, step, isExtra) {
+  const cs = room.cs, rc = cs.rc;
+  const out = { roll: null, bloodlust: false, absolved: [], extra: null };
+  if (!cs.remorse || captured?.t === 'K') return out;
+  if (captured) {
+    p.captureCount++;
+    if (p.reaction === null) {
+      const r = csRoll(cs);
+      p.reaction = r.reaction;
+      p.rollTurn = cs.turnSeq;
+      if (r.reaction === 'devastated') p.absolveTurnsLeft = rc.absolveTurns;
+      out.roll = r;
+      csRxLog(cs, step, { ev: 'roll', c: seat, sq, pid: p.id, t: p.t, roll: r.roll, reaction: r.reaction });
+      if (r.reaction === 'devastated') csRxLog(cs, step, { ev: 'devastated', c: seat, sq, pid: p.id, t: p.t, left: p.absolveTurnsLeft });
+      log('info', 'cs-reaction-roll', { roomId: room.id, piece: p.id, type: p.t, square: sq, roll: r.roll, reaction: r.reaction, seat });
+    }
+    if (p.reaction === 'psycho' && !p.bloodlust && p.captureCount >= rc.bloodlustAtCaptures) {
+      p.bloodlust = true;
+      out.bloodlust = true;
+      csRxLog(cs, step, { ev: 'bloodlust', c: seat, sq, pid: p.id, t: p.t });
+    }
+  }
+  if (p.t === 'B') {
+    const r0 = sq >> 3, f0 = sq & 7;
+    cs.board.forEach((x, s) => {
+      if (!x || x.c !== seat || x.id === p.id || !csDevastated(x)) return;
+      if (Math.max(Math.abs((s >> 3) - r0), Math.abs((s & 7) - f0)) > rc.absolveRadius) return;
+      x.forgiven = true;
+      x.absolveTurnsLeft = 0;
+      cs.rxStats[seat].absolved++;
+      if (rc.visibility === 'public') cs.revealed.add(p.id); // absolving gives the bishop away
+      out.absolved.push({ id: x.id, sq: s });
+      csRxLog(cs, step, { ev: 'absolved', c: seat, sq: s, pid: x.id, t: x.t });
+    });
+  }
+  if (captured && p.reaction === 'psycho' && !isExtra && rc.psychoExtraMove) {
+    const ep = cs.config.enPassant ? cs.ep : null;
+    if (csLegalTargets(cs, sq, ep).length) { out.extra = 'granted'; cs.rxStats[seat].extraMoves++; csRxLog(cs, step, { ev: 'extra', c: seat, sq, pid: p.id, t: p.t }); }
+    else { out.extra = 'skipped'; csRxLog(cs, step, { ev: 'extra-skip', c: seat, sq, pid: p.id, t: p.t }); }
+  }
+  return out;
+}
+
+// End of the owner's turn: devastated pieces (except ones rolled this turn) lose a turn; at 0 they self-capture.
+// `silent` re-applies the effects after a caught bluff rolled the board back, without logs or events.
+function csEndTurnEffects(room, seat, turnId, silent) {
+  const cs = room.cs;
+  if (!cs.remorse) return;
+  for (let sq = 0; sq < 64; sq++) {
+    const x = cs.board[sq];
+    if (!x || x.c !== seat || !csDevastated(x) || x.rollTurn === turnId) continue;
+    x.absolveTurnsLeft--;
+    if (x.absolveTurnsLeft > 0) {
+      if (!silent) {
+        csRxLog(cs, null, { ev: 'countdown', c: seat, sq, pid: x.id, t: x.t, left: x.absolveTurnsLeft });
+        csEmitRx(room, 'cs-devastated-countdown', seat, { pieceRef: csRef(x, sq), turnsLeft: x.absolveTurnsLeft }, null);
+      }
+      continue;
+    }
+    cs.board[sq] = null;
+    cs.captured[seat].push({ id: x.id, t: x.t });
+    cs.revealed.add(x.id);
+    if (!silent) {
+      cs.rxStats[seat].selfCaptured++;
+      csRxLog(cs, null, { ev: 'self', c: seat, sq, pid: x.id, t: x.t });
+      log('info', 'cs-self-capture', { roomId: room.id, piece: x.id, type: x.t, square: sq, seat });
+      csEmit(room, 'cs-piece-self-captured', { pieceRef: csRef(x, sq), t: x.t, c: seat, gameOver: x.t === 'K' });
+    }
+    if (x.t === 'K') { csGameOver(room, 1 - seat, 'king_self_captured'); return; }
+  }
+}
+
+// Open (standard) chess has no bluffing, so a side with nothing legal to do just loses the turn.
+function csSettleTurn(room) {
+  const cs = room.cs;
+  if (cs.config.hidden) return;
+  let passes = 0;
+  while (cs.phase === 'play' && !csHasMove(cs, cs.turn)) {
+    if (++passes > 2) { csGameOver(room, null, 'stalemate'); return; }
+    const seat = cs.turn;
+    cs.log.push({ kind: 'sys', text: `${cs.seats[seat].name} has no legal moves: turn skipped.` });
+    csEndTurnEffects(room, seat, -1, false);
+    if (cs.phase !== 'play') return;
+    cs.turn = 1 - seat; cs.turnSeq++;
+    csRun(cs, cs.turn);
+    csEmit(room, 'cs-turn-skipped', { seat });
+  }
 }
 
 function csCall(room, seat) {
@@ -10770,25 +11113,33 @@ function csCall(room, seat) {
   if (csFlagged(room)) return;
   cs.pending = null;
   const mover = pd.mover;
-  const entry = cs.log[pd.logIdx];
   cs.stats[seat].calls++;
-  if (!pd.wasLegal) {
-    // Bluff caught: undo the move, then remove the bluffing piece. Turn stays with the caller.
-    cs.board = pd.snapshot.board;
-    cs.captured = pd.snapshot.captured;
+  const bad = pd.steps.findIndex(s => !s.wasLegal);
+  if (bad >= 0) {
+    // Bluff caught: undo the first illegal move (and anything chained after it, rolls included), then remove the bluffing piece. Turn stays with the caller.
+    const st = pd.steps[bad];
+    cs.board = st.snapshot.board;
+    cs.captured = st.snapshot.captured;
     cs.ep = null; cs.noCapture = 0; cs.lastMove = null;
+    let voided = 0;
+    pd.steps.forEach((s, i) => {
+      if (i < bad) return;
+      cs.log[s.logIdx].called = i === bad ? 'caught' : 'undone';
+      for (const li of s.rxLog) { cs.log[li].void = true; if (cs.log[li].ev === 'roll') voided++; }
+    });
     const sq = cs.board.findIndex(x => x && x.id === pd.pieceId);
     const piece = cs.board[sq];
     cs.board[sq] = null;
     cs.revealed.add(piece.id);
     cs.captured[mover].push({ id: piece.id, t: piece.t });
-    entry.called = 'caught';
     cs.stats[seat].correctCalls++;
     cs.stats[mover].caught++;
     cs.log.push({ kind: 'call', c: seat, outcome: 'caught', t: piece.t, sq });
+    csEndTurnEffects(room, mover, pd.turnId, true);
     const info = { sq, t: piece.t, c: mover, id: piece.id };
     const over = piece.t === 'K';
-    csEmit(room, 'cs-bluff-resolved', { outcome: 'caught', revealedPiece: info, removedPiece: info, gameOver: over });
+    if (cs.phase === 'over') return;
+    csEmit(room, 'cs-bluff-resolved', { outcome: 'caught', revealedPiece: info, removedPiece: info, gameOver: over, rollsVoided: voided });
     if (over) csGameOver(room, seat, 'bluff_caught_king');
     else csArm(room);
     return;
@@ -10797,7 +11148,7 @@ function csCall(room, seat) {
   const sq = cs.board.findIndex(x => x && x.id === pd.pieceId);
   const piece = cs.board[sq];
   cs.revealed.add(piece.id);
-  entry.called = 'legal';
+  for (const s of pd.steps) cs.log[s.logIdx].called = 'legal';
   cs.stats[seat].falseCalls++;
   cs.log.push({ kind: 'call', c: seat, outcome: 'false_call', t: piece.t, sq });
   const info = { sq, t: piece.t, c: mover, id: piece.id };
@@ -10864,6 +11215,10 @@ function csGameOver(room, winner, reason) {
     winner, winnerName: winner === null ? null : cs.seats[winner].name, reason,
     finalBoard: cs.board.map(x => x && { id: x.id, c: x.c, t: x.t }),
     stats: cs.stats, moveCount: cs.moveNo, luckyGuess: cs.luckyGuess, durationMs: Date.now() - cs.startedAt,
+    remorse: cs.remorse ? {
+      rolls: cs.log.filter(e => e.kind === 'rx' && e.ev === 'roll' && !e.void).map(e => ({ c: e.c, t: e.t, sq: e.sq, roll: e.roll, reaction: e.reaction })),
+      stats: cs.rxStats,
+    } : null,
   };
   csEmit(room, 'cs-game-over', cs.result);
   log('info', 'cs-game-over', { roomId: room.id, winner: cs.result.winnerName, reason, moves: cs.moveNo });

@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Dead End Codex — Game Arena</title>
+<link rel="stylesheet" href="dungeon.css">
+<link rel="stylesheet" href="dungeon/ui/book.css">
+<link rel="stylesheet" href="dungeon/ui/codex.css">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+<script>
+  // Firebase is only needed against the real platform; the ?mock=1 dev harness runs without it.
+  if (!/[?&]mock=1/.test(location.search)) {
+    document.write('<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"><\/script>');
+    document.write('<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"><\/script>');
+    document.write('<script src="/firebase-init.js"><\/script>');
+  }
+</script>
+<script>
+  async function postScore(game, score) {
+    try {
+      const token = sessionStorage.getItem('arena-token') || (typeof fbAuth !== 'undefined' && fbAuth.currentUser ? await fbAuth.currentUser.getIdToken() : null);
+      if (!token) return;
+      await fetch('/api/score', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token }, body: JSON.stringify({ game, score }) });
+    } catch {}
+  }
+  function reportScore(game, score) { postScore(game, score); }
+</script>
+</head>
+<body class="dd-body-root">
+<div class="layout">
+  <aside class="sidebar" id="sidebar" aria-label="Room">
+    <div class="sidebar-header">
+      <h3>Players</h3>
+      <span class="player-count" id="playerCount">0</span>
+    </div>
+    <div class="player-grid" id="playerList"></div>
+    <div class="dd-side-block" id="sideMode"></div>
+    <div class="dd-chat" id="chatBox" hidden>
+      <h4>Messages</h4>
+      <div class="dd-chat-log" id="chatLog" aria-live="polite"></div>
+      <form class="dd-chat-form" id="chatForm" autocomplete="off">
+        <input type="text" id="chatInput" maxlength="120" placeholder="Short message…" aria-label="Chat message">
+        <button class="btn btn-sm btn-accent" type="submit">Send</button>
+      </form>
+    </div>
+    <button class="btn btn-sm dd-side-menu" id="btnSideMenu" type="button">☰ Main menu</button>
+  </aside>
+
+  <main class="main-content">
+    <header class="game-header">
+      <button class="btn btn-sm btn-back" id="btnBack" type="button">← Lobby</button>
+      <button class="btn btn-mobile-toggle" id="btnToggleSidebar" type="button" aria-label="Toggle player list">👥</button>
+      <h1 class="logo logo-sm">DEAD END CODEX</h1>
+      <span class="room-badge" id="roomBadge"></span>
+      <button class="btn btn-sm" id="btnSettings" type="button" aria-label="Settings" title="Settings">⚙️</button>
+      <button class="btn btn-sm btn-rules" id="btnRules" type="button" aria-label="Rules and codex" title="How to play / Rules codex">📜 Rules</button>
+    </header>
+
+    <div class="status-bar" id="status">Connecting…</div>
+    <div class="dd-banner" id="reconnectBanner" role="alert" hidden></div>
+
+    <section class="dd-screen" id="screen-menu" aria-label="Main menu"></section>
+    <section class="dd-screen" id="screen-campaign" aria-label="Campaign" hidden></section>
+    <section class="dd-screen" id="screen-free" aria-label="Free play" hidden></section>
+    <section class="dd-screen" id="screen-daily" aria-label="Daily dungeon" hidden></section>
+    <section class="dd-screen" id="screen-multi" aria-label="Multiplayer" hidden></section>
+    <section class="dd-screen" id="screen-sandbox" aria-label="Sandbox" hidden></section>
+    <section class="dd-screen" id="screen-codex" aria-label="Rules codex" hidden></section>
+    <section class="dd-screen" id="screen-stats" aria-label="Statistics" hidden></section>
+    <section class="dd-screen" id="screen-loading" aria-label="Generating" hidden></section>
+    <section class="dd-screen dd-play" id="screen-play" aria-label="Dungeon" hidden></section>
+  </main>
+</div>
+
+<div class="modal-overlay" id="settingsModal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+  <div class="modal-card dd-card">
+    <h2 id="settingsTitle">⚙️ Settings</h2>
+    <label class="dd-check"><input type="checkbox" id="vSound"> Sound effects (off by default)</label>
+    <label class="dd-check"><input type="checkbox" id="vColorBlind"> Colour-blind palette (orange / blue + patterns)</label>
+    <label class="dd-check"><input type="checkbox" id="vReduce"> Reduce motion (no page-turn or confetti animation)</label>
+    <label class="dd-check"><input type="checkbox" id="vRowNums"> Show row numbers</label>
+    <label class="dd-check"><input type="checkbox" id="vTooltips"> Cell tooltips</label>
+    <label class="dd-check"><input type="checkbox" id="vPathNums"> Number the steps of the path</label>
+    <label class="dd-field">Page layout
+      <select id="vLayout"><option value="auto">Automatic</option><option value="double">Two facing pages</option><option value="single">One page at a time</option></select>
+    </label>
+    <div class="dd-row-end"><button class="btn btn-primary btn-sm" id="btnCloseSettings" type="button">Done</button></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="rulesModal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="rulesTitle">
+  <div class="modal-card dd-card dd-howto">
+    <h2 id="rulesTitle">📜 How to play</h2>
+    <p>The dungeon is a <b>book</b>. Every cell is either <b>safe</b>, <b>deadly</b> or <b>impassable</b>, and the active rules decide which. Deduce it, mark your findings, then draw a path from the entrance to the exit that only crosses safe cells.</p>
+    <ul>
+      <li><b>Mark</b> cells ✗ deadly / ✓ safe — only your own deductions, nothing is revealed for you.</li>
+      <li><b>Path mode</b>: click an adjacent cell (or use arrows / WASD). Step on a deadly cell and you hit a dead end: the path retracts, your marks stay.</li>
+      <li>Rows continue across page edges: gutter edges touch the facing page, leaf edges touch the reverse of the same sheet. Use <b>Reverse side</b> to see it.</li>
+      <li><b>Explain</b> a cell to see exactly which rules and cells decide its state.</li>
+    </ul>
+    <div class="dd-row-end">
+      <button class="btn btn-accent btn-sm" id="btnOpenCodex" type="button">Open the Rules Codex</button>
+      <button class="btn btn-primary btn-sm" id="btnCloseRules" type="button">Got it</button>
+    </div>
+  </div>
+</div>
+
+<div class="dd-toasts" id="ddToasts" aria-hidden="false"></div>
+<div class="dd-sr" id="ddLive" role="status" aria-live="polite" aria-atomic="true"></div>
+
+<script src="/dungeon/engine/topology.js"></script>
+<script src="/dungeon/engine/registry.js"></script>
+<script src="/dungeon/engine/book.js"></script>
+<script src="/dungeon/engine/rules/consts.js"></script>
+<script src="/dungeon/engine/rules/base.js"></script>
+<script src="/dungeon/engine/rules/creatures.js"></script>
+<script src="/dungeon/engine/rules/terrain.js"></script>
+<script src="/dungeon/engine/rules/items.js"></script>
+<script src="/dungeon/engine/rules/local.js"></script>
+<script src="/dungeon/engine/rules/index.js"></script>
+<script src="/dungeon/engine/evaluator.js"></script>
+<script src="/dungeon/engine/path.js"></script>
+<script src="/dungeon/engine/explanations.js"></script>
+<script src="/dungeon/engine/index.js"></script>
+<script src="/dungeon/icons.js"></script>
+<script src="/dungeon/campaign-data.js"></script>
+<script src="/dungeon/ui/util.js"></script>
+<script src="/dungeon/ui/store.js"></script>
+<script src="/dungeon/ui/audio.js"></script>
+<script src="/dungeon/ui/net.js"></script>
+<script>
+  // Dev harness: only with ?mock=1 — replaces the WebSocket by an in-page fake server.
+  if (/[?&]mock=1/.test(location.search)) document.write('<script src="/dungeon/ui/mock-net.js"><\/script>');
+</script>
+<script src="/dungeon/ui/cell-view.js"></script>
+<script src="/dungeon/ui/page-view.js"></script>
+<script src="/dungeon/ui/book-view.js"></script>
+<script src="/dungeon/ui/mini-board.js"></script>
+<script src="/dungeon/ui/explain.js"></script>
+<script src="/dungeon/ui/inspector.js"></script>
+<script src="/dungeon/ui/hud.js"></script>
+<script src="/dungeon/ui/play.js"></script>
+<script src="/dungeon/ui/codex-data.js"></script>
+<script src="/dungeon/ui/codex.js"></script>
+<script src="/dungeon/ui/sandbox.js"></script>
+<script src="/dungeon/ui/menu.js"></script>
+<script src="/dungeon/ui/modes.js"></script>
+<script src="/dungeon/ui/stats.js"></script>
+<script src="/dungeon/ui/main.js"></script>
+</body>
+</html>

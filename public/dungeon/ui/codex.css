@@ -1,0 +1,86 @@
+/* Dead End Codex — rule codex, example boards and sandbox. */
+
+/* ── Mini boards: states are shown (colour + pattern + glyph) ── */
+.dd-mini { display: flex; justify-content: center; padding: .4rem 0; min-width: 0; }
+.dd-mini-book { padding: 10px 14px; }
+.dd-mini .dd-edge, .dd-mini .dd-gutter { display: none; }
+.dd-mini .dd-cell { cursor: pointer; }
+.dd-mini .dd-cell.st-safe { background-image: radial-gradient(circle, color-mix(in srgb, var(--dd-safe) 40%, transparent) 0 1.6px, transparent 2px), linear-gradient(145deg, rgba(255,248,226,.35), rgba(120,88,48,.1)); background-size: 7px 7px, auto; border-color: var(--dd-safe); }
+.dd-mini .dd-cell.st-deadly { background-image: repeating-linear-gradient(45deg, color-mix(in srgb, var(--dd-deadly) 34%, transparent) 0 3px, transparent 3px 7px), linear-gradient(145deg, rgba(255,248,226,.3), rgba(120,88,48,.1)); border-color: var(--dd-deadly); }
+.dd-mini .dd-cell.st-imp { background-image: repeating-linear-gradient(0deg, rgba(60,60,70,.45) 0 2px, transparent 2px 5px), repeating-linear-gradient(90deg, rgba(60,60,70,.45) 0 2px, transparent 2px 5px); border-color: #55556a; }
+.dd-mini .dd-cell[data-st]:not([data-st=''])::after { position: absolute; right: 1px; bottom: 0; font: 900 calc(var(--cell) * .34) 'Inter', sans-serif; line-height: 1; z-index: 4; text-shadow: 0 0 2px #fff, 0 0 2px #fff; }
+.dd-mini .dd-cell[data-st=safe]::after { content: '✓'; color: var(--dd-safe); }
+.dd-mini .dd-cell[data-st=deadly]::after { content: '✗'; color: var(--dd-deadly); }
+.dd-mini .dd-cell[data-st=impassable]::after { content: '▣'; color: #3b3b4d; }
+.dd-mini .dd-cell.swap-from { box-shadow: 0 0 0 3px var(--accent2), 0 0 12px var(--accent2); }
+.dd-mini .dd-cell.dragging { opacity: .45; }
+.dd-mini .dd-cell.drop { outline: 3px dashed var(--accent2); outline-offset: -2px; }
+.dd-state-legend { display: flex; gap: 1rem; justify-content: center; font-size: .75rem; color: var(--text-dim); margin: .3rem 0 .8rem; flex-wrap: wrap; }
+.dd-state-legend i { display: inline-block; width: 16px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: .3rem; border: 1px solid; }
+.dd-state-legend i.st-safe { border-color: var(--dd-safe); background: radial-gradient(circle, var(--dd-safe) 0 1.5px, transparent 2px) 0 0 / 5px 5px; }
+.dd-state-legend i.st-deadly { border-color: var(--dd-deadly); background: repeating-linear-gradient(45deg, var(--dd-deadly) 0 2px, transparent 2px 5px); }
+.dd-state-legend i.st-imp { border-color: #8a8aa0; background: repeating-linear-gradient(0deg, #8a8aa0 0 1px, transparent 1px 4px), repeating-linear-gradient(90deg, #8a8aa0 0 1px, transparent 1px 4px); }
+
+/* ── Codex layout ────────────────────────────────────────────── */
+.dd-codex { max-width: 1240px; margin: 0 auto; display: flex; flex-direction: column; gap: .7rem; }
+.dd-codex-bar { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; }
+.dd-search { flex: 1 1 260px; min-height: 42px; border-radius: 10px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); color: var(--text); padding: 0 .9rem; font-size: .92rem; }
+.dd-rulenav { display: flex; flex-wrap: wrap; gap: .3rem; }
+.dd-rn-btn { position: relative; width: 38px; height: 38px; border-radius: 9px; border: 1px solid var(--dd-line); background: var(--dd-surface-2); color: var(--text); font: 700 .8rem 'Orbitron', sans-serif; cursor: pointer; }
+.dd-rn-btn:hover { border-color: var(--dd-gold); }
+.dd-rn-btn.cur { background: linear-gradient(135deg, #e5c068, #a97c2c); color: #1d1408; }
+.dd-rn-btn.dim { opacity: .3; }
+.dd-rn-btn.seen::after { content: ''; position: absolute; right: 3px; top: 3px; width: 6px; height: 6px; border-radius: 50%; background: #6ee7b7; }
+.dd-codex-main { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 1rem; align-items: start; }
+.dd-codex-list { display: flex; flex-direction: column; gap: .35rem; max-height: calc(100vh - 220px); overflow-y: auto; position: sticky; top: .5rem; padding-right: .3rem; scrollbar-width: thin; }
+.dd-codex-item { display: flex; align-items: center; gap: .6rem; text-align: left; padding: .45rem .6rem; border-radius: 10px; border: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.04); color: var(--text); cursor: pointer; min-height: 52px; }
+.dd-codex-item:hover { border-color: var(--dd-gold); }
+.dd-codex-item.cur { border-color: var(--dd-gold); background: rgba(214,169,76,.14); }
+.dd-codex-item .dd-ico { width: 32px; height: 32px; background: #d6c39b; border-radius: 7px; padding: 2px; }
+.dd-codex-item b { display: block; font-size: .82rem; }
+.dd-codex-item small { display: block; font-size: .68rem; color: var(--text-dim); }
+.dd-codex-item i.seen { margin-left: auto; width: 7px; height: 7px; border-radius: 50%; background: #6ee7b7; flex: none; }
+.dd-codex-view { min-width: 0; }
+.dd-entry-head { display: flex; flex-direction: column; gap: .5rem; }
+.dd-entry-title { margin: 0; font: 700 1.7rem var(--dd-serif); color: #f0d59a; }
+.dd-illus { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; margin: .2rem 0 .4rem; }
+.dd-illus-tile { width: 54px; height: 54px; border-radius: 11px; padding: 4px; background: linear-gradient(145deg, #dccaa2, #bda37a); box-shadow: 0 3px 8px rgba(0,0,0,.5); color: var(--dd-ink); }
+.dd-illus-tile svg { width: 100%; height: 100%; display: block; }
+.dd-illus-sym { font: 700 1.5rem var(--dd-serif); color: var(--dd-gold); padding: 0 .1rem; }
+.dd-entry-summary { font: 1.08rem/1.6 var(--dd-serif); color: #eadfc4; margin: .6rem 0; }
+.dd-entry-details { margin: 0 0 .8rem; padding-left: 1.2rem; display: flex; flex-direction: column; gap: .4rem; font-size: .9rem; line-height: 1.55; color: #cfc4ab; }
+
+/* ── Example ─────────────────────────────────────────────────── */
+.dd-example { margin: .9rem 0; padding: .9rem; background: linear-gradient(180deg, #1b1626, #15111e); }
+.dd-example-cap { margin: 0 0 .4rem; font: italic 1rem var(--dd-serif); color: #f0d59a; }
+.dd-example-rules { display: flex; flex-wrap: wrap; gap: .25rem; align-items: center; margin-bottom: .4rem; }
+.dd-example-board { overflow-x: auto; }
+.dd-example-controls { display: flex; flex-direction: column; gap: .4rem; margin: .5rem 0; }
+.dd-example-panel { margin-top: .5rem; padding: .6rem .7rem; border-radius: 10px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); }
+.dd-example .dd-check { font-size: .82rem; margin: .15rem 0; }
+.dd-palette { display: flex; flex-direction: column; gap: .4rem; margin-top: .6rem; }
+.dd-palette-inline { flex-direction: row; flex-wrap: wrap; gap: .3rem; }
+.dd-pal-row { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
+.dd-pal { position: relative; width: 44px; height: 44px; padding: 3px; border-radius: 9px; border: 2px solid transparent; background: linear-gradient(145deg, #dccaa2, #bda37a); cursor: pointer; color: var(--dd-ink); }
+.dd-pal .dd-ico { width: 100%; height: 100%; }
+.dd-pal:hover { border-color: var(--dd-gold); }
+.dd-pal[aria-pressed=true] { border-color: var(--accent); box-shadow: 0 0 0 2px #fff, 0 0 12px var(--accent); }
+.dd-pal.num { background: rgba(255,255,255,.08); color: var(--text); width: 36px; height: 36px; font-weight: 700; }
+.dd-pal .dd-num { font-size: 22px; }
+
+/* ── Sandbox ─────────────────────────────────────────────────── */
+.dd-sandbox-main { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr); gap: 1rem; margin: 1rem 0; align-items: start; }
+.dd-sandbox-board { overflow-x: auto; }
+.dd-sandbox-side { display: flex; flex-direction: column; gap: .8rem; position: sticky; top: .5rem; }
+.dd-ins-card summary { cursor: pointer; font-weight: 600; font-size: .9rem; }
+
+@media (max-width: 960px) {
+  .dd-codex-main, .dd-sandbox-main { grid-template-columns: minmax(0, 1fr); }
+  .dd-codex-list { position: static; max-height: 240px; }
+  .dd-sandbox-side { position: static; }
+}
+@media (max-width: 560px) {
+  .dd-entry-title { font-size: 1.35rem; }
+  .dd-illus-tile { width: 44px; height: 44px; }
+  .dd-pal { width: 40px; height: 40px; }
+}

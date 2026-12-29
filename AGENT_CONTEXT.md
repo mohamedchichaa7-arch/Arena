@@ -940,6 +940,13 @@ For solo games like `ballescape`:
 - **Key events:** `sudoku-start`, `sudoku-countdown`, `sudoku-go`, `sudoku-progress`, `sudoku-complete`, `sudoku-winner`, `sudoku-player-left`
 - **Notes:** Puzzle generated client-side from seed — no puzzle data sent over wire. Server sends only seed + difficulty. Uses same `mulberry32` RNG as maze. Good reference for new 2–6 player competitive games.
 
+### dungeon — Dead End Codex (`dd-*`)
+- **Files:** `public/dungeon.html/css`, `public/dungeon/ui/*.js` (UI), `public/dungeon/engine/*` (shared pure rules engine, runs in browser **and** Node as UMD modules), `public/dungeon/icons.js` (SVG set), `public/dungeon/campaign-data.js`; server-only `lib/dungeon/*` (solver, generator, worker, session host); docs in `docs/dungeon/` (`ENGINE.md`, `PROTOCOL.md`); tests in `tests/dungeon/` (`npm test`).
+- **Players:** 1–4 per room. Modes: campaign (25 levels), free play, daily (one attempt per UTC day), race (2), co-op (2–4), sandbox (local only).
+- **Server wiring:** `server.js` only creates `dungeonHost` (`lib/dungeon/session.js`) and delegates every `dd-*` message to it (one `startsWith('dd-')` check before the main switch); hooks in `join-room` (lock + `onJoin`), `removeFromRoom` (`onLeave`, `keepAlive`, `isActive`) and `create-room`.
+- **State shape:** `room.dd = { active, mode, solo: Map(uid→session), race, coop, grace: Map(uid→timer), … }`. Sessions are keyed by Firebase **uid** so a reconnect (60 s grace) rebinds to the same path.
+- **Notes:** Server is authoritative (puzzle, solution, paths, penalties, hints). Puzzle generation runs in `worker_threads` (`lib/dungeon/genpool.js`). The solution never leaves the server. Daily leaderboard: in-memory + best-effort Firestore collection `dungeon_daily/{date}_{uid}`.
+
 ---
 
 ## 8. STYLING & UI CONVENTIONS
@@ -1226,3 +1233,49 @@ It's in `VALID_GAMES` but not shown in lobby unless user has `tester: true` in F
 14. **Game state on server:** stored directly on room object as `room.{prefix}` (e.g. `room.sudoku`, `room.br`). Always check `room.{prefix}?.active` before handling messages.
 
 15. **Firestore:** collection `leaderboard`, doc `{uid}_{game}`. Collection `user_prefs`, doc `{uid}`.
+
+---
+
+## 11. GHOST HUNT (PHASMO) MODULE
+
+Top-down co-op ghost hunting, room type `phasmo` (1–4 players). Design: `PHASMO_DESIGN.md`; adaptations and status:
+`PHASMO_TOPDOWN_NOTES.md`.
+
+### Files
+| Path | Role |
+|---|---|
+| `lib/phasmo/session.js` | Room host: lobby config, loadouts, shop, 30 Hz loop, 15 Hz snapshots, reconnect, results |
+| `lib/phasmo/game.js` | Authoritative contract simulation (simulated time + seeded RNG) |
+| `lib/phasmo/ghost.js` | Ghost state machine, hunts, per-ghost rules (`this.kind`; The Mimic rotates it) |
+| `lib/phasmo/tools.js`, `cursed.js` | Equipment behaviour and evidence; the seven cursed possessions |
+| `lib/phasmo/snapshot.js` | Per-player interest management |
+| `lib/phasmo/profile.js` | Profiles: Firestore `phasmo_profiles/{uid}`, economy, shop |
+| `public/phasmo/data/*.js` | Ghosts, equipment, difficulty and pay weights, maps, tuning (UMD: browser + Node) |
+| `public/phasmo/shared/*.js` | Geometry/visibility, map compiler, movement (client prediction = server), pay |
+| `public/phasmo/client/*.js` | Input, audio, renderer (fog/lighting), lobby, HUD, main loop |
+| `tests/phasmo/`, `scripts/phasmo-*.js` | Tests, map validator, offline dev server |
+
+Data files are `.js` because the static server refuses `.json`. `server.js` serves
+`/assets/phasmo_audio/<encoded name>.wav` with a dedicated route that decodes spaces in file names.
+
+### Server wiring
+`server.js` creates `phasmoHost`, routes every `ph-*` message to it before the main switch, and calls `onJoin`
+(late joiners spectate), `onLeave` (90 s grace, keyed by Firebase uid), `keepAlive`/`isActive`. `/api/score` rejects
+`phasmo`; wins (correct identification) are recorded server-side.
+
+### Messages (flat JSON)
+- **Client → server:** `ph-hello`, `ph-config {patch}` (host), `ph-loadout {items}`, `ph-shop {op,item,n}`,
+  `ph-preset {op,slot}`, `ph-vote {mapId}`, `ph-color {color}`, `ph-start`, `ph-abort`,
+  `ph-input {inputs:[{seq,mx,my,aim,sprint,crouch}]}`, `ph-act {act, …}` (interact, use, place, drop, select,
+  flashlight, phrase, chat, cursed, truck), `ph-watch {feed}`.
+- **Server → client:** `ph-lobby`, `ph-start` (map id, section, weather; never the ghost), `ph-snap` (`me`, `team`,
+  visible `ghost`, `items`, `world`, `feed`, `truck`), `ph-ev {ev:…}` (sound, chat, hunt, death, …), `ph-results`,
+  `ph-error`.
+
+### Data formats
+- **Maps:** rooms `[id, name, x, y, w, h, {o,truck,f:[furniture],hide,ht,fuse,cursed}]`, doors `[roomA, roomB, pos]`,
+  windows `[room, side, pos]`, stairs `[floorA,x,y,floorB,x,y]`. `compile()` derives walls and fixtures and validates
+  reachability; restricted variants add `sections`.
+- **Ghosts:** `{id,name,evidence[3],threshold,speed,tells[],guaranteed?,…}`.
+- **Equipment:** `{id,name,price,max,kind,placeable?,consumable,tiers:[{level,cost,desc,…params}]}`.
+- **Difficulty:** `PRESETS[{id,multiplier,unlockLevel,settings}]`, `CUSTOM_OPTIONS`, `WEIGHTS`.

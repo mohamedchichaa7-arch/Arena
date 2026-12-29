@@ -50,7 +50,10 @@ const players = new Map();
 let leaving = false, reconnecting = false, reconnectUntil = 0;
 
 // ── Game state ────────────────────────────────────────────────
-let config = { clock: 'untimed', callWindowSec: 15, enPassant: true, revealPromotions: false, startColor: 'random', drawMoves: 0 };
+let config = {
+  hidden: true, clock: 'untimed', callWindowSec: 15, enPassant: true, revealPromotions: false, startColor: 'random', drawMoves: 0,
+  remorse: { enabled: false, visibility: 'public', absolveTurns: 3, promotionKeepsReaction: true, guiltEffect: 'pacifist' },
+};
 let phase = 'lobby';           // lobby | setup | play | over
 let view = null, viewAt = 0;   // latest server view + performance.now() when it arrived
 let myColor = 0;
@@ -68,6 +71,19 @@ let rematch = { mine: false, theirs: false };
 let oppDiscUntil = 0;
 let lastCsAt = 0;
 let lensOn = false, lens = null;
+const rxHold = new Set();      // piece ids whose new reaction badge waits for the dice to land
+
+const RX = {
+  devastated: { icon: '\u{1F494}', name: 'Devastated', tip: 'Cannot move, capture or castle. A bishop must end a move next to it before the countdown ends.' },
+  guilt: { icon: '\u{1F614}', name: 'Guilt-ridden', tip: 'Moves normally but can never capture again.' },
+  unaffected: { icon: '\u{1F610}', name: 'Unaffected', tip: 'Plays like orthodox chess.' },
+  psycho: { icon: '\u{1F608}', name: 'Psychopath', tip: 'Gets an extra move after each capture. Bloodlust after 3 captures.' },
+};
+const RX_QUIP = { psycho: 'it enjoyed that.', unaffected: 'it shrugged.', guilt: 'it feels guilty and swears off captures.', devastated: 'it is devastated.' };
+const DIE_ROT = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [0, 180] };
+const DIE_PIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
+const remorseOn = () => !!view?.config?.remorse?.enabled;
+const openChess = () => view?.config?.hidden === false;
 
 const isHost = () => leaderId === myId;
 const since = () => performance.now() - viewAt;
@@ -83,6 +99,9 @@ $('btnToggleSidebar').addEventListener('click', () => $('sidebar').classList.tog
 $('btnToggleRail').addEventListener('click', () => $('rail').classList.toggle('open'));
 $('btnRules').addEventListener('click', () => showModal('rulesModal'));
 $('btnCloseRules').addEventListener('click', () => hideModal('rulesModal'));
+$('btnRemorse').addEventListener('click', () => showModal('remorseModal'));
+$('btnRemorseInfoLobby').addEventListener('click', () => showModal('remorseModal'));
+$('btnCloseRemorse').addEventListener('click', () => hideModal('remorseModal'));
 
 function showModal(id) { $(id).style.display = 'flex'; }
 function hideModal(id) { $(id).style.display = 'none'; }
@@ -144,14 +163,30 @@ function renderPlayers() {
 }
 
 // ── Lobby settings ────────────────────────────────────────────
+const NUM_KEYS = ['callWindowSec', 'drawMoves', 'remorse.absolveTurns'];
+const BOOL_KEYS = ['enPassant', 'revealPromotions', 'hidden', 'remorse.enabled', 'remorse.promotionKeepsReaction'];
+const getCfg = key => key.split('.').reduce((o, k) => o?.[k], config);
+function setCfg(key, raw) {
+  const v = NUM_KEYS.includes(key) ? Number(raw) : BOOL_KEYS.includes(key) ? raw === 'true' : raw;
+  const [a, b] = key.split('.');
+  if (b) config[a] = { ...config[a], [b]: v }; else config[a] = v;
+}
+
 function renderLobby() {
   document.querySelectorAll('.cs-pills').forEach(group => {
     const key = group.dataset.key;
     group.querySelectorAll('button').forEach(b => {
-      b.classList.toggle('active', String(config[key]) === b.dataset.val);
+      b.classList.toggle('active', String(getCfg(key)) === b.dataset.val);
       b.disabled = !isHost();
     });
   });
+  const open = config.hidden === false;
+  document.querySelectorAll('[data-need="hidden"]').forEach(el => { el.hidden = open; });
+  $('remorseOpts').hidden = !config.remorse?.enabled;
+  $('heroTitle').textContent = open ? 'Standard chess' : 'Hidden-identity chess';
+  $('heroText').textContent = open
+    ? 'Orthodox layout, every piece visible, illegal moves are rejected. There is no check: capture the King to win.'
+    : 'Your pieces are secret. Bluff illegal moves. Call your opponent\'s bluffs. A wrong call costs you a random piece, and it might be your King.';
   const btn = $('btnStart');
   btn.style.display = isHost() ? '' : 'none';
   btn.disabled = players.size < 2;
@@ -164,9 +199,7 @@ document.querySelectorAll('.cs-pills').forEach(group => {
   group.addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b || !isHost()) return;
-    const key = group.dataset.key, raw = b.dataset.val;
-    config[key] = key === 'callWindowSec' || key === 'drawMoves' ? Number(raw)
-      : key === 'enPassant' || key === 'revealPromotions' ? raw === 'true' : raw;
+    setCfg(group.dataset.key, b.dataset.val);
     wsSend({ type: 'cs-config', config });
     renderLobby();
   });
@@ -244,15 +277,54 @@ function pieceEl(p) {
   let cls = 'pc ' + (p.c === 0 ? 'w' : 'b');
   if (p.t) {
     el.innerHTML = glyphHtml(p.t, p.c);
-    if (p.c === myColor) { cls += ' own'; if (p.rv && phase !== 'over') cls += ' exposed'; }
-    else { cls += ' enemy'; if (p.rv) cls += ' known'; else if (phase === 'over') cls += ' final-hidden'; }
+    if (p.c === myColor) { cls += ' own'; if (p.rv && phase !== 'over' && !openChess()) cls += ' exposed'; }
+    else { cls += ' enemy'; if (p.rv && !openChess()) cls += ' known'; else if (phase === 'over') cls += ' final-hidden'; }
   } else {
     cls += ' token';
     el.innerHTML = '<span class="q">?</span>';
     if (notes[p.id]) el.insertAdjacentHTML('beforeend', `<span class="note">${GLYPH[notes[p.id]]}\uFE0E</span>`);
   }
+  const rx = p.rx && !rxHold.has(p.id) ? p.rx : null;
+  if (rx) {
+    if (rx.r === 'devastated' && !rx.fg) {
+      cls += ' rx-dev';
+      el.insertAdjacentHTML('beforeend', `<span class="rx-crack"></span><span class="rx-badge dev">${RX.devastated.icon}<b>${rx.tl}</b></span>`);
+    } else if (rx.r === 'devastated') {
+      el.insertAdjacentHTML('beforeend', '<span class="rx-badge forgiven" title="Forgiven">\u{1F54A}\uFE0F</span>');
+    } else if (rx.r === 'guilt') {
+      cls += ' rx-guilt';
+      el.insertAdjacentHTML('beforeend', `<span class="rx-badge">${RX.guilt.icon}</span><span class="rx-drip"></span>`);
+    } else if (rx.r === 'psycho') {
+      cls += rx.bl ? ' rx-lust' : ' rx-psy';
+      el.insertAdjacentHTML('beforeend', `${rx.bl ? '<span class="rx-ring"></span>' : ''}<span class="rx-badge">${rx.bl ? '\u{1FA78}' : RX.psycho.icon}</span>`);
+    }
+  }
   el.className = cls;
   return el;
+}
+
+// Squares where one of my bishops could end a move next to a devastated piece of mine (adjacent in 8 directions)
+function computeAbsolveSquares() {
+  const out = new Set();
+  if (phase !== 'play' || !view || !remorseOn() || !canMove()) return out;
+  const dev = [];
+  view.board.forEach((p, sq) => { if (p && p.c === myColor && p.rx?.r === 'devastated' && !p.rx.fg) dev.push(sq); });
+  if (!dev.length) return out;
+  view.board.forEach((p, sq) => {
+    if (!p || p.c !== myColor || p.t !== 'B') return;
+    for (const to of view.legal?.[sq] || []) {
+      if (dev.some(d => d !== to && Math.max(Math.abs((d >> 3) - (to >> 3)), Math.abs((d & 7) - (to & 7))) <= 1)) out.add(to);
+    }
+  });
+  return out;
+}
+function squareTip(p) {
+  if (!p?.rx || rxHold.has(p.id)) return '';
+  const info = RX[p.rx.r];
+  if (p.rx.r === 'devastated' && p.rx.fg) return 'Forgiven: back to normal.';
+  if (p.rx.r === 'devastated') return `${info.name}: ${p.rx.tl} turn${p.rx.tl === 1 ? '' : 's'} left.` + (p.c === myColor ? ' Move a bishop next to it to save it.' : ' It cannot move or capture.');
+  if (p.rx.r === 'psycho' && p.rx.bl) return 'Bloodlust: may only move by capturing, even its own side.';
+  return `${info.name}: ${info.tip}`;
 }
 
 const MARK_CLASS = { legal: 'legal', cap: 'legal cap', ep: 'ep', castle: 'castle', bluff: 'bluff', 'bluff-cap': 'bluff cap', 'bluff-castle': 'bluff castle' };
@@ -275,12 +347,16 @@ function render(opts = {}) {
   const bp = phase === 'play' ? view.blindPick : null;
   const myPick = bp && bp.picker === myColor && !pickSent ? new Set(bp.tokens || []) : null;
   const editable = isSetup && canEditSetup();
+  const absolveSq = computeAbsolveSquares();
 
   for (let sq = 0; sq < 64; sq++) {
     const el = sqEls[sq];
     el.querySelectorAll('.pc, .mark').forEach(n => n.remove());
     const cls = ['sq', (((sq >> 3) + (sq & 7)) & 1) ? 'light' : 'dark'];
     const p = b[sq];
+    el.title = squareTip(p);
+    if (absolveSq.has(sq)) cls.push('absolve');
+    if (view.extra && !isSetup && p && p.id === view.extra.id) cls.push('extra');
     if (lm && (sq === lm.from || sq === lm.to)) cls.push('last');
     if (sq === selected) cls.push('sel');
     if (editable && isHome(myColor, sq)) cls.push('home', 'can');
@@ -301,7 +377,7 @@ function render(opts = {}) {
   boardEl.classList.toggle('bluff-mode', phase === 'play' && bluffMode);
   hoverSq = null;
   if (!targets.size) hideChip();
-  if (animate) runFlip(prev, opts.removed);
+  if (animate) runFlip(prev, opts.removed, opts.crumble);
   skipFlipId = null;
   renderHud();
   renderLens();
@@ -378,7 +454,7 @@ function flipIn(el) {
 }
 
 // FLIP-animates moved pieces, flips newly revealed ones, and leaves a fading ghost for removed ones.
-function runFlip(prev, removed) {
+function runFlip(prev, removed, crumble) {
   const wr = boardWrap.getBoundingClientRect();
   const seen = new Set();
   boardEl.querySelectorAll('.pc[data-id]').forEach(el => {
@@ -409,6 +485,16 @@ function runFlip(prev, removed) {
     inner.style.inset = '0';
     ghostLayer.appendChild(g);
     if (t && old.token) { inner.classList.add('flip'); flashAt(old.rect); }
+    if (crumble?.has(id)) {
+      g.insertAdjacentHTML('beforeend', '<span class="rx-tear">\u{1F622}</span>');
+      g.animate(
+        [{ opacity: 1, transform: 'none', filter: 'grayscale(0)' },
+          { opacity: .95, transform: 'translateY(3%) scale(.96) rotate(-4deg)', filter: 'grayscale(1) brightness(.75)', offset: .35 },
+          { opacity: 0, transform: 'translateY(45%) scale(.5) rotate(16deg)', filter: 'grayscale(1) brightness(.35) blur(2px)' }],
+        { duration: 1400, easing: 'ease-in' },
+      ).onfinish = () => g.remove();
+      continue;
+    }
     g.animate(
       [{ opacity: 1, transform: 'scale(1)' }, { opacity: 1, transform: 'scale(1.05)', offset: t ? 0.65 : 0.2 }, { opacity: 0, transform: 'scale(.5)' }],
       { duration: t ? 1200 : 450, easing: 'ease-in' },
@@ -445,6 +531,9 @@ function renderHud() {
 
   btnBluff.classList.toggle('on', bluffMode);
   btnBluff.setAttribute('aria-pressed', String(bluffMode));
+  btnBluff.hidden = openChess();
+  $('remainingPanel').hidden = openChess();
+  $('btnRemorse').hidden = !remorseOn();
   const pd = view.pending;
   btnCall.hidden = !(isPlay && pd && pd.mover !== myColor && !pd.kingCapture && !view.paused && !view.blindPick);
   btnCall.disabled = callSent;
@@ -509,6 +598,25 @@ function renderRemaining() {
     : `${hidden} hidden token${hidden === 1 ? '' : 's'} on the board`;
 }
 
+function rxLogLine(e) {
+  const who = `${e.t ? NAME[e.t] : 'Token'} on ${sqName(e.sq)}`;
+  const plural = n => `${n} turn${n === 1 ? '' : 's'}`;
+  let txt = '';
+  switch (e.ev) {
+    case 'roll': txt = e.roll === null ? `${who} rolled a die…` : `${who} rolled a ${e.roll}: ${RX_QUIP[e.reaction]}`; break;
+    case 'devastated': txt = e.masked ? '' : `${who} is devastated (${plural(e.left)} to absolve).`; break;
+    case 'countdown': txt = e.masked ? '' : `${who} is still devastated (${plural(e.left)} left).`; break;
+    case 'absolved': txt = e.masked ? '' : `${who} was absolved. Forgiven, if not forgotten.`; break;
+    case 'self': txt = `${who} could not live with itself.`; break;
+    case 'bloodlust': txt = e.masked ? '' : `${who} has tasted blood. Bloodlust: it only moves to capture, friend or foe.`; break;
+    case 'extra': txt = `${who} is not done yet: extra move.`; break;
+    case 'extra-skip': txt = `${who} has nowhere to go. Extra move skipped.`; break;
+    default: return '';
+  }
+  if (!txt) return '';
+  return `<div class="le rx ${e.void ? 'void' : ''} ${e.c === myColor ? 'mine' : 'theirs'}"><span class="rx-ic">\u{1F3B2}</span><span>${esc(txt)}</span>${e.void ? '<span class="bdg caught">voided</span>' : ''}</div>`;
+}
+
 function logLine(e) {
   const who = c => (c === myColor ? 'You' : 'Opponent');
   if (e.kind === 'move') {
@@ -521,9 +629,11 @@ function logLine(e) {
     let badges = '';
     if (e.bluff) badges += '<span class="bdg bluff">bluff</span>';
     if (e.called === 'caught') badges += '<span class="bdg caught">caught</span>';
+    if (e.called === 'undone') badges += '<span class="bdg caught">undone</span>';
     if (e.called === 'legal') badges += '<span class="bdg legal">called · legal</span>';
     return `<div class="le ${e.c === myColor ? 'mine' : 'theirs'}"><span class="n">${Math.ceil(e.n / 2)}${e.c === 0 ? '.' : '…'}</span><span class="dot c${e.c}"></span><span>${txt}</span>${badges}</div>`;
   }
+  if (e.kind === 'rx') return rxLogLine(e);
   if (e.kind === 'call') {
     return e.outcome === 'caught'
       ? `<div class="le call">⚠ ${who(e.c)} called bluff: ${NAME[e.t]} revealed (illegal). It was removed.</div>`
@@ -567,11 +677,14 @@ function computeStatus() {
   if (pd?.kingCapture) return pd.mover === myColor ? 'You took their King! Waiting to see if they call your bluff…' : 'Your King was captured! Call the bluff or accept defeat.';
   if (view.turn === myColor) {
     if (moveInFlight) return 'Sending move…';
+    if (view.extra) return 'EXTRA MOVE: your psychopath must move again.';
     const noLegal = !Object.keys(view.legal || {}).length && !(view.castles || []).length && !(view.epMaybe || []).length;
     const call = pd && pd.mover !== myColor ? ` Moving accepts their last move. Call bluff (${secs(remain(pd.remainingMs))}s)?` : '';
-    if (noLegal) return 'Your move. You have no legal moves, so turn on Bluff Mode.' + call;
-    return (bluffMode ? 'Your move (BLUFF MODE).' : 'Your move.') + call;
+    const dev = remorseOn() && view.board.some(p => p && p.c === myColor && p.rx?.r === 'devastated' && !p.rx.fg) ? ' A piece is devastated: move a bishop next to it to save it.' : '';
+    if (noLegal && !openChess()) return 'Your move. You have no legal moves, so turn on Bluff Mode.' + call + dev;
+    return (bluffMode ? 'Your move (BLUFF MODE).' : 'Your move.') + call + dev;
   }
+  if (view.extra) return 'Opponent takes an extra move…';
   if (pd && pd.mover === myColor) return `Opponent may call your bluff… (${secs(remain(pd.remainingMs))}s)`;
   return 'Opponent is thinking…';
 }
@@ -589,6 +702,11 @@ function computeBoardMsg() {
       : { html: `<b>BLIND PICK</b>: opponent is choosing one of your pieces… (${s}s)`, cls: 'gold' };
   }
   if (phase === 'setup' && view.setup.ready[myColor] && !view.setup.ready[1 - myColor]) return { html: 'Waiting for your opponent to finish setup…', cls: 'center' };
+  if (phase === 'play' && view.extra) {
+    return view.extra.seat === myColor
+      ? { html: '<b>EXTRA MOVE</b>: only your psychopath may move', cls: 'bad' }
+      : { html: '<b>EXTRA MOVE</b>: their psychopath moves again', cls: 'bad' };
+  }
   return null;
 }
 
@@ -632,6 +750,8 @@ function canMove() {
   return phase === 'play' && !!view && view.turn === myColor && !view.blindPick && !view.pending?.kingCapture
     && !view.paused && !moveInFlight && !reconnecting;
 }
+// During a psychopath extra move only that piece may be selected
+const canSelect = sq => !view.extra || view.extra.id === view.board[sq]?.id;
 
 // Mirrors server castling geometry using public occupancy only
 function castleGeom(k, s) {
@@ -819,7 +939,7 @@ function playClick(sq) {
   }
   const p = view.board[sq];
   if (selected >= 0 && targets.has(sq)) { attemptMove(selected, sq, targets.get(sq), false); return; }
-  if (p && p.c === myColor && canMove()) {
+  if (p && p.c === myColor && canMove() && canSelect(sq)) {
     selected = selected === sq ? -1 : sq;
     computeTargets();
     render({ animate: false });
@@ -843,7 +963,7 @@ function onSquareClick(sq) {
 
 btnBluff.addEventListener('click', toggleBluff);
 function toggleBluff() {
-  if (phase !== 'play') return;
+  if (phase !== 'play' || openChess()) return;
   bluffMode = !bluffMode;
   computeTargets();
   render({ animate: false });
@@ -883,7 +1003,7 @@ function squareAt(x, y) {
 }
 function dragSourceAt(sq) {
   if (phase === 'setup') return canEditSetup() && setupLayout[sq] ? { kind: 'board', sq } : null;
-  if (phase === 'play' && canMove() && view.board[sq]?.c === myColor) return { kind: 'board', sq };
+  if (phase === 'play' && canMove() && view.board[sq]?.c === myColor && canSelect(sq)) return { kind: 'board', sq };
   return null;
 }
 function startPress(e, sq, src, trayT) {
@@ -987,6 +1107,7 @@ function reasonShort(reason) {
   return {
     king_captured: 'King captured', bluff_caught_king: 'King caught bluffing', lucky_guess: 'lucky guess',
     resign: 'resignation', timeout: 'timeout', disconnect: 'disconnect', agreement: 'agreement', no_capture: 'no-capture rule',
+    king_self_captured: 'King self-captured', own_king_captured: 'King taken by its own side', stalemate: 'no legal moves',
   }[reason] || reason;
 }
 function reasonText(r) {
@@ -1000,6 +1121,9 @@ function reasonText(r) {
     case 'disconnect': return won ? 'Your opponent disconnected.' : 'You were disconnected for too long.';
     case 'agreement': return 'Draw by agreement.';
     case 'no_capture': return `Draw: no captures in ${view?.config?.drawMoves || ''} moves each.`;
+    case 'king_self_captured': return won ? 'Their devastated King could not live with itself.' : 'Your devastated King could not live with itself.';
+    case 'own_king_captured': return won ? 'Their bloodthirsty piece captured its own King.' : 'Your bloodthirsty piece captured your own King. Oops.';
+    case 'stalemate': return 'Draw: neither side has a legal move.';
     default: return 'Game over.';
   }
 }
@@ -1019,6 +1143,14 @@ function showResult() {
   const rows = [['Moves', 'moves'], ['Bluffs attempted', 'bluffs'], ['Bluffs caught', 'caught'], ['Bluff calls made', 'calls'], ['Correct calls', 'correctCalls'], ['False calls', 'falseCalls']];
   $('resultStats').innerHTML = `<tr><th></th><th>You</th><th>${esc(view?.names?.[opp] || 'Opponent')}</th></tr>`
     + rows.map(([label, k]) => `<tr><td>${label}</td><td>${r.stats?.[me]?.[k] ?? 0}</td><td>${r.stats?.[opp]?.[k] ?? 0}</td></tr>`).join('');
+  const rxBox = $('resultRemorse');
+  if (r.remorse) {
+    const rs = r.remorse.stats || [];
+    const rolls = r.remorse.rolls.map(x => `<li>${x.c === me ? 'Your' : 'Their'} ${NAME[x.t] || 'piece'} (${sqName(x.sq)}) rolled <b>${x.roll}</b> ${RX[x.reaction]?.icon || ''} ${RX[x.reaction]?.name || ''}</li>`).join('');
+    rxBox.innerHTML = `<h4>\u{1F3B2} Remorse</h4><ul>${rolls || '<li>Nobody ever captured. Everyone is at peace.</li>'}</ul>`
+      + `<div class="cs-rx-sum">Absolved: ${rs[me]?.absolved ?? 0} / ${rs[opp]?.absolved ?? 0} \u00b7 Self-captures: ${rs[me]?.selfCaptured ?? 0} / ${rs[opp]?.selfCaptured ?? 0} \u00b7 Extra moves: ${rs[me]?.extraMoves ?? 0} / ${rs[opp]?.extraMoves ?? 0} <small>(you / them)</small></div>`;
+    rxBox.hidden = false;
+  } else rxBox.hidden = true;
   resultHidden = false;
   updateResultButtons();
   showModal('resultModal');
@@ -1068,6 +1200,52 @@ function applyView(v, at, opts = {}) {
 let chain = Promise.resolve();
 function queue(fn) { chain = chain.then(fn).catch(err => console.error(err)); }
 
+// ── Remorse effects ──
+function dieHtml(roll) {
+  return [1, 2, 3, 4, 5, 6].map(n => {
+    if (roll === null) return `<div class="face f${n} q">?</div>`;
+    const on = new Set(DIE_PIPS[n]);
+    return `<div class="face f${n}">${Array.from({ length: 9 }, (_, i) => `<i${on.has(i + 1) ? ' class="p"' : ''}></i>`).join('')}</div>`;
+  }).join('');
+}
+
+// Tumbles a d6 above `sq` for ~1.2s, lands on `roll` (null = hidden roll), then names the reaction.
+async function rollDice(sq, roll, reaction) {
+  const layer = $('diceLayer');
+  const wr = boardWrap.getBoundingClientRect(), sr = sqEls[sq].getBoundingClientRect();
+  const size = Math.round(sr.width * 0.95);
+  const box = document.createElement('div');
+  box.className = 'cs-dice';
+  box.style.cssText = `width:${size}px;height:${size}px;--h:${size / 2}px;`
+    + `left:${Math.round(sr.left - wr.left + sr.width / 2 - size / 2)}px;top:${Math.round(Math.max(2, sr.top - wr.top - size * 0.95))}px;`;
+  box.innerHTML = `<div class="cs-die">${dieHtml(roll)}</div><div class="cs-die-shadow"></div>`;
+  layer.appendChild(box);
+  const [fx, fy] = roll === null ? [-20, 25] : DIE_ROT[roll];
+  // Opacity stays off the preserve-3d element: animating it flattens the cube and the wrong face shows
+  box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, fill: 'forwards' });
+  const anim = box.firstElementChild.animate([
+    { transform: `translateY(-26px) rotateX(${fx - 720}deg) rotateY(${fy - 1080}deg) rotateZ(-120deg) scale(.45)` },
+    { transform: `translateY(0) rotateX(${fx}deg) rotateY(${fy}deg) rotateZ(0deg) scale(1)` },
+  ], { duration: 1200, easing: 'cubic-bezier(.15,.75,.25,1)', fill: 'forwards' });
+  await Promise.race([anim.finished.catch(() => {}), wait(1500)]); // hidden tabs pause animations
+  const info = RX[reaction];
+  const label = document.createElement('div');
+  label.className = 'cs-dice-label ' + (reaction || 'hidden');
+  label.textContent = info ? `${info.icon} ${info.name.toUpperCase()}` : '\u2026';
+  box.appendChild(label);
+  await wait(info ? 950 : 600);
+  box.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250, fill: 'forwards' });
+  await wait(250);
+  box.remove();
+}
+
+function pulseBadge(id) {
+  const el = boardEl.querySelector(`.pc[data-id="${id}"]`);
+  if (!el) return;
+  el.classList.remove('rx-pulse'); void el.offsetWidth; el.classList.add('rx-pulse');
+}
+function sqOfId(id) { return view?.board.findIndex(x => x && x.id === id) ?? -1; }
+
 async function handleCs(msg) {
   const at = msg._at;
   switch (msg.type) {
@@ -1087,18 +1265,27 @@ async function handleCs(msg) {
       break;
     case 'cs-game-start':
       hideModal('promoModal');
+      if (!msg.view.config?.hidden || phase === 'lobby' || phase === 'over') {
+        // Open chess skips setup, so reset what the setup handler would have
+        result = null; resultHidden = false; hideModal('resultModal');
+        rematch = { mine: false, theirs: false };
+        oppDiscUntil = 0; bluffMode = false; selected = -1; setupSel = null;
+      }
+      rxHold.clear();
       applyView(msg.view, at, { animate: false });
       await banner('info', view.turn === myColor ? 'YOUR MOVE' : 'GAME ON',
         myColor === 0 ? 'You are White and move first.' : 'You are Black. White moves first.', 1400);
       break;
     case 'cs-state':
       reconnecting = false;
+      rxHold.clear();
       if (msg.view.phase === 'setup') setupLayout = msg.view.setup.placements.slice();
       applyView(msg.view, at, { animate: false });
       break;
     case 'cs-move-result': {
       const removed = new Map();
       if (msg.captured) removed.set(String(msg.captured.id), msg.captured.t);
+      if (msg.reaction?.rolled) { rxHold.add(msg.reaction.pieceRef.id); setTimeout(() => rxHold.delete(msg.reaction.pieceRef.id), 8000); }
       applyView(msg.view, at, { removed });
       if (msg.kingCaptured && msg.view.lastMove?.c === myColor) {
         await banner('info', 'KING TAKEN!', 'If they call your bluff and the move was legal, you win.', 1600);
@@ -1107,6 +1294,53 @@ async function handleCs(msg) {
     }
     case 'cs-call-window-closed':
       applyView(msg.view, at);
+      break;
+    case 'cs-reaction-roll': {
+      applyView(msg.view, at, { animate: false });
+      await wait(650); // let the capture animation finish first
+      await rollDice(msg.pieceRef.sq, msg.roll, msg.reaction);
+      rxHold.delete(msg.pieceRef.id);
+      render({ animate: false });
+      pulseBadge(msg.pieceRef.id);
+      break;
+    }
+    case 'cs-devastated-countdown':
+      applyView(msg.view, at, { animate: false });
+      pulseBadge(msg.pieceRef.id);
+      break;
+    case 'cs-bloodlust-awarded':
+      applyView(msg.view, at, { animate: false });
+      pulseBadge(msg.pieceRef.id);
+      await banner('lust', '\u{1FA78} BLOODLUST', msg.view.board[sqOfId(msg.pieceRef.id)]?.c === myColor ? 'Your psychopath may now only move by capturing, friend or foe.' : 'Their psychopath may now only move by capturing, friend or foe.', 1700);
+      break;
+    case 'cs-piece-absolved': {
+      applyView(msg.view, at, { animate: false });
+      const el = sqEls[msg.pieceRef.sq];
+      if (el) flashAt(el.getBoundingClientRect());
+      const mine = msg.view.board[msg.pieceRef.sq]?.c === myColor;
+      await banner('absolve', '\u{1F54A}\uFE0F ABSOLVED', mine ? 'Your bishop forgave the token. It moves again.' : 'A bishop forgave their token. It moves again.', 1500);
+      break;
+    }
+    case 'cs-piece-self-captured': {
+      const removed = new Map([[String(msg.pieceRef.id), msg.t]]);
+      applyView(msg.view, at, { removed, crumble: new Set([String(msg.pieceRef.id)]) });
+      await wait(900);
+      if (!msg.gameOver) await banner('sad', `${NAME[msg.t].toUpperCase()} CRUMBLES`, msg.c === myColor ? 'It could not live with itself. Nobody absolved it.' : 'Their devastated piece could not live with itself.', 1500);
+      break;
+    }
+    case 'cs-extra-move-granted': {
+      applyView(msg.view, at, { animate: false });
+      const sq = sqOfId(msg.pieceRef.id);
+      await banner('extra', 'EXTRA MOVE', 'The psychopath is not finished. Same piece, one more move.', 1300);
+      if (sq >= 0 && canMove() && canSelect(sq)) { selected = sq; computeTargets(); render({ animate: false }); }
+      break;
+    }
+    case 'cs-extra-move-used':
+      applyView(msg.view, at, { animate: false });
+      break;
+    case 'cs-turn-skipped':
+      applyView(msg.view, at, { animate: false });
+      toast(msg.seat === myColor ? 'You have no legal moves: turn skipped.' : 'Opponent has no legal moves: turn skipped.');
       break;
     case 'cs-bluff-resolved': {
       if (view?.pending) sqEls[view.pending.to]?.classList.add('picking');
@@ -1117,6 +1351,7 @@ async function handleCs(msg) {
       if (msg.removedPiece) removed.set(String(msg.removedPiece.id), msg.removedPiece.t);
       applyView(msg.view, at, { removed });
       const iCalled = rp.c !== myColor;
+      if (msg.rollsVoided) toast('The reaction roll was voided: no capture, no roll.', 2600);
       if (msg.outcome === 'caught') {
         boardWrap.classList.remove('shake'); void boardWrap.offsetWidth; boardWrap.classList.add('shake');
         await banner('caught', 'CAUGHT!', iCalled
@@ -1171,6 +1406,7 @@ async function handleCs(msg) {
       break;
     case 'cs-game-over': {
       reconnecting = false;
+      rxHold.clear();
       result = msg;
       oppDiscUntil = 0;
       hideModal('kingModal'); hideModal('drawModal'); hideModal('promoModal');

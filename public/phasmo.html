@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Ghost Hunt — Game Arena</title>
+  <link rel="stylesheet" href="phasmo.css">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+  <script src="/firebase-init.js"></script>
+</head>
+<body>
+  <div class="layout" id="lobbyRoot">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header"><h3>Hunters</h3><span class="player-count" id="playerCount">0</span></div>
+      <div class="player-grid" id="playerList"></div>
+    </aside>
+    <main class="main-content">
+      <header class="game-header">
+        <button class="btn btn-sm btn-back" id="btnBack">← Lobby</button>
+        <h1 class="logo logo-sm">GHOST HUNT</h1>
+        <span class="room-badge" id="roomBadge"></span>
+        <button class="btn btn-sm btn-rules" id="btnSettings">⚙ Settings</button>
+        <button class="btn btn-sm btn-rules" id="btnRules">📜 Rules</button>
+        <button class="btn btn-sm btn-danger hidden" id="btnAbort">Cancel contract</button>
+      </header>
+      <div class="status" id="status">Connecting…</div>
+      <div id="lobbyView"></div>
+    </main>
+  </div>
+
+  <section id="gameView" class="hidden">
+    <canvas id="view" aria-label="Investigation view"></canvas>
+    <div class="hud top-left"><div id="floorInfo"></div><div id="teamList"></div></div>
+    <div class="hud top-right"><div id="objectives"></div></div>
+    <div class="hud bottom-left">
+      <label>Sanity <b id="sanityText">100%</b></label>
+      <div class="bar sanity"><div id="sanityBar"></div></div>
+      <label>Stamina</label>
+      <div class="bar stamina"><div id="staminaBar"></div></div>
+    </div>
+    <div class="hud bottom-center" id="slots"></div>
+    <div class="hud bottom-right" id="readout"></div>
+    <div class="hud prompt" id="prompt"></div>
+    <div class="hud chat-wrap"><div id="chatLog"></div><input id="chatInput" class="hidden" maxlength="160" autocomplete="off" aria-label="Chat"></div>
+    <div class="hud subtitles" id="subtitles" aria-live="polite"></div>
+    <div class="hud tutorial hidden" id="tutorial"></div>
+    <div class="hud dead-banner hidden" id="deadBanner">You are dead — WASD to drift, wheel to change floor</div>
+    <button class="btn btn-sm hud-settings" id="btnSettingsGame" aria-label="Settings">⚙</button>
+    <button class="btn btn-sm btn-danger hud-abort hidden" id="btnAbortGame">Cancel contract</button>
+  </section>
+
+  <div class="overlay hidden" id="journal">
+    <div class="panel journal">
+      <nav><button data-tab="evidence">Evidence</button><button data-tab="ghosts">Ghosts</button><button data-tab="comm">Communication</button><button data-tab="media">Media</button><button class="x" data-close="journal">✕</button></nav>
+      <div id="journalBody" class="panel-body"></div>
+      <footer id="journalFoot"></footer>
+    </div>
+  </div>
+  <div class="overlay hidden" id="truck">
+    <div class="panel truck">
+      <nav><button data-ttab="map">Map</button><button data-ttab="cameras">Cameras</button><button data-ttab="sensors">Sensors</button><button data-ttab="monitors">Monitors</button><button data-ttab="board">Notes</button><button data-ttab="leave">Leave</button><button class="x" data-close="truck">✕</button></nav>
+      <div id="truckBody" class="panel-body"></div>
+    </div>
+  </div>
+  <div class="overlay hidden" id="menu"><div class="panel small"><nav><b id="menuTitle"></b><button class="x" data-close="menu">✕</button></nav><div id="menuBody" class="panel-body menu"></div></div></div>
+  <div class="wheel hidden" id="wheel"></div>
+  <div class="overlay hidden" id="results"><div class="panel"><nav><b>Contract report</b><button class="x" data-close="results">✕</button></nav><div id="resultsBody" class="panel-body"></div><footer><button class="btn btn-primary" data-close="results">Back to the lobby</button></footer></div></div>
+  <div class="overlay hidden" id="settings"><div class="panel"><nav><b>Settings</b><button class="x" data-close="settings">✕</button></nav><div id="settingsBody" class="panel-body"></div></div></div>
+  <div class="overlay hidden" id="rules"><div class="panel"><nav><b>How to play</b><button class="x" data-close="rules">✕</button></nav><div class="panel-body">
+    <p>Work out which ghost is haunting the site and drive away alive. Each ghost shows up to three of seven kinds of evidence; harder difficulties hide some.</p>
+    <ul>
+      <li><b>Move</b> WASD · <b>Aim</b> mouse · <b>Sprint</b> Shift · <b>Crouch</b> C</li>
+      <li><b>E</b> doors, switches, pick up, hide · <b>F</b> flashlight · <b>Left click</b> use · <b>Right click</b> place (R rotates) · <b>G</b> drop · <b>1–4</b>/wheel slots</li>
+      <li><b>Tab</b> journal · <b>M</b> truck console · hold <b>Q</b> phrase wheel · <b>Enter</b> chat (/r for radio)</li>
+    </ul>
+    <p><b>Sanity</b> drains in the dark. When it runs low the ghost hunts: lights flicker, the front door locks, and contact kills. Hide in a closet or locker, break line of sight, or use incense. Crucifixes stop a hunt before it starts.</p>
+    <p><b>Cursed possessions</b> are powerful and risky: using one ends the setup phase, costs sanity and can start a hunt at any time.</p>
+    <p>Money and XP are multiplied by the difficulty. Die and the equipment you brought is lost.</p>
+  </div></div></div>
+  <div id="toasts" aria-live="polite"></div>
+
+  <script src="phasmo/data/ghosts.js"></script>
+  <script src="phasmo/data/equipment.js"></script>
+  <script src="phasmo/data/difficulty.js"></script>
+  <script src="phasmo/data/misc.js"></script>
+  <script src="phasmo/data/maps.js"></script>
+  <script src="phasmo/shared/geom.js"></script>
+  <script src="phasmo/shared/mapc.js"></script>
+  <script src="phasmo/shared/move.js"></script>
+  <script src="phasmo/client/input.js"></script>
+  <script src="phasmo/client/audio.js"></script>
+  <script src="phasmo/client/render.js"></script>
+  <script src="phasmo/client/lobby.js"></script>
+  <script src="phasmo/client/hud.js"></script>
+  <script src="phasmo/client/main.js"></script>
+</body>
+</html>
