@@ -54,5 +54,18 @@
     return false;
   }
 
-  return { step, stairs, STEP };
+  /** The E key: use a stair from a short distance. Same transition as walking onto it. */
+  function takeStairs(p, map, id, reach) {
+    const s = map.stairs.find(x => x.id === id);
+    if (!s) return false;
+    for (const [from, to] of [[s.a, s.b], [s.b, s.a]]) {
+      if (from.floor === p.floor && Math.hypot(p.x - from.x, p.y - from.y) <= reach) {
+        p.floor = to.floor; p.x = to.x; p.y = to.y; p.stairLock = true;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  return { step, stairs, takeStairs, STEP };
 });

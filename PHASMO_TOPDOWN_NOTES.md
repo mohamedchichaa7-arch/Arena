@@ -38,8 +38,17 @@ whispers, airball, salt, incense hiss, the voodoo pin) or when a file fails to l
 
 ### Controls
 - Doors toggle with E. **Hold-and-drag to push doors slowly is not implemented** (it was optional).
+- **Stairs:** a pulsing cyan ▲/▼ marker (labelled with where it leads) shows through the dark whenever the stairs are in
+  your view. Press **E** within about 2 m for a "Go upstairs / downstairs" prompt, or just walk onto them. They are also
+  labelled on the truck map, and a hint appears at the start of any multi-floor contract. Others on the same floor hear
+  footsteps on the stairs.
 - Browsers will not let a page block Ctrl+W, so **C** is the main crouch key (Ctrl also works).
 - The gamepad uses the standard mapping (listed in Settings).
+
+### Journal
+- Evidence and ghosts are on one screen. Hovering a ghost lights up its evidence (with a details box: evidence, ★ for
+  guaranteed, sanity threshold, speed and tells); hovering an evidence type lights up every ghost that can leave it.
+  Clicking a ghost's name pins its details for touch screens. Communication and Media are separate tabs.
 
 ### Players and sanity (tunable in `public/phasmo/data/misc.js`)
 - Walk 1.6, sprint 3.0, crouch 0.8 m/s. Stamina drains 22/s, regenerates 9/s, and you can sprint again at 25.

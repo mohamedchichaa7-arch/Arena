@@ -129,6 +129,7 @@
     PH.audio.loop('lobby', 0);
     if (m.startedT < 5) briefing(m);
     if (m.training) PH.hud.toast('Welcome to training. Follow the steps at the top.');
+    else if (map.floors.length > 1) PH.hud.toast(`This building has ${map.floors.length} floors. Stairs are marked ▲ ▼ — press E next to them, or walk onto them.`);
   }
 
   /** Arrival: the truck door, then a radio hint chosen from the contract's difficulty (never from the ghost). */
@@ -287,7 +288,7 @@
       case 'revive': PH.hud.toast(`${m.name} is back`); break;
       case 'phase':
         if (m.phase === 'investigation') PH.hud.toast('Setup is over. Be careful.');
-        if (m.phase === 'journal') { PH.hud.toast(m.reason); PH.hud.openJournal('ghosts'); PH.audio.play('truck_leave', {}); }
+        if (m.phase === 'journal') { PH.hud.toast(m.reason); PH.hud.openJournal('evidence'); PH.audio.play('truck_leave', {}); }
         break;
       case 'objective': PH.hud.toast(`Objective complete: ${S.objectiveText[m.id] || m.id}`, 'good'); PH.audio.play('notify', {}); break;
       case 'note': PH.hud.toast(m.text); break;
@@ -324,6 +325,13 @@
     }
     for (const h of m.floors[f].hiding) if (!S.blocked.has(h.id)) add('hide', h.id, h.x, h.y, `Hide in ${h.type}`, 0.3);
     for (const c of S.cursed) if (c.floor === f && !c.broken) add('cursed', c.id, c.x, c.y, PH.misc.CURSED[c.type].name, 0.5);
+    for (const s of m.stairs) {
+      for (const [a, b] of [[s.a, s.b], [s.b, s.a]]) {
+        if (a.floor !== f) continue;
+        const up = m.floors[b.floor].level > m.floors[f].level;
+        add('stairs', s.id, a.x, a.y, `Go ${up ? 'upstairs' : 'downstairs'} (${m.floors[b.floor].name})`, 0.5);
+      }
+    }
     const tr = m.truck;
     if (tr.floor === f) add('console', 'console', tr.x + 1.5, tr.y + 0.5, 'Truck console', 0.1);
     return out;
@@ -346,6 +354,10 @@
     const h = S.highlight;
     if (!h) return;
     if (h.kind === 'console') return PH.hud.openTruck();
+    if (h.kind === 'stairs') {
+      // Predict the floor change so it feels instant; the server snapshot confirms it.
+      if (PH.move.takeStairs(S.pred, S.map, h.id, PH.misc.TUNING.reach + 0.5)) { S.viewFloor = S.pred.floor; S.fade = 0.4; }
+    }
     if (h.kind === 'cursed') {
       const c = S.cursed.find(x => x.id === h.id);
       if (c.type === 'ouija' || c.type === 'paw') return PH.hud.cursedMenu(c);

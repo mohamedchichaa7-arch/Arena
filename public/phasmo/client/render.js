@@ -101,10 +101,14 @@
     for (const s of m.stairs) {
       for (const [a, b] of [[s.a, s.b], [s.b, s.a]]) {
         if (a.floor !== floor) continue;
-        ctx.fillStyle = '#54463a';
-        for (let i = 0; i < 5; i++) ctx.fillRect(a.x - 0.5, a.y - 0.5 + i * 0.2, 1, 0.11);
-        ctx.fillStyle = '#e8d9b8'; ctx.font = '0.45px Inter'; ctx.textAlign = 'center';
-        ctx.fillText(m.floors[b.floor].level > fl.level ? '▲' : '▼', a.x, a.y + 0.15);
+        // A real staircase footprint (1.3 × 1.9 m) rather than a single tile, so it reads as stairs.
+        const up = m.floors[b.floor].level > fl.level;
+        ctx.fillStyle = '#2b2118'; ctx.fillRect(a.x - 0.65, a.y - 0.95, 1.3, 1.9);
+        ctx.fillStyle = '#6b5440';
+        for (let i = 0; i < 8; i++) ctx.fillRect(a.x - 0.6, a.y - 0.9 + i * 0.23, 1.2, 0.14);
+        ctx.strokeStyle = '#140f0c'; ctx.lineWidth = 0.05; ctx.strokeRect(a.x - 0.65, a.y - 0.95, 1.3, 1.9);
+        ctx.fillStyle = '#e8d9b8'; ctx.font = '700 0.7px Inter'; ctx.textAlign = 'center';
+        ctx.fillText(up ? '▲' : '▼', a.x, a.y + 0.25);
       }
     }
     for (const s of state.map.sinks) if (s.floor === floor && state.sinks.some(d => Math.abs(d.x - s.x) < 0.1 && Math.abs(d.y - s.y) < 0.1)) { ctx.fillStyle = 'rgba(90,70,30,.85)'; ctx.beginPath(); ctx.arc(s.x, s.y, 0.18, 0, TAU); ctx.fill(); }
@@ -549,6 +553,23 @@
     // Glowing things that show through darkness, but only within what you can see.
     ctx.save(); view(ctx);
     if (vis) { ctx.beginPath(); for (const pts of [vis.cone, vis.aware]) pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.clip(); }
+    // Stairs stay readable in the dark: a pulsing cyan chevron and where they lead.
+    for (const s of state.map.stairs) {
+      for (const [a, b] of [[s.a, s.b], [s.b, s.a]]) {
+        if (a.floor !== floor) continue;
+        const up = state.map.floors[b.floor].level > state.map.floors[floor].level;
+        const pulse = 0.55 + 0.35 * Math.sin(t * 3);
+        ctx.fillStyle = `rgba(103,232,249,${0.16 * pulse})`; ctx.fillRect(a.x - 0.65, a.y - 0.95, 1.3, 1.9);
+        ctx.strokeStyle = `rgba(103,232,249,${pulse})`; ctx.lineWidth = 0.07; ctx.strokeRect(a.x - 0.65, a.y - 0.95, 1.3, 1.9);
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        for (let i = 0; i < 2; i++) {
+          const y = a.y + (up ? 0.3 - i * 0.4 : -0.3 + i * 0.4);
+          ctx.beginPath(); ctx.moveTo(a.x - 0.32, y + (up ? 0.2 : -0.2)); ctx.lineTo(a.x, y - (up ? 0.2 : -0.2)); ctx.lineTo(a.x + 0.32, y + (up ? 0.2 : -0.2)); ctx.stroke();
+        }
+        ctx.fillStyle = `rgba(165,243,252,${pulse})`; ctx.font = '700 0.42px Inter'; ctx.textAlign = 'center';
+        ctx.fillText(`${up ? 'UP' : 'DOWN'} · ${state.map.floors[b.floor].name}`, a.x, a.y + 1.35);
+      }
+    }
     for (const p of state.prints) {
       if (p.floor !== floor) continue;
       ctx.fillStyle = `rgba(163,230,53,${Math.min(0.9, p.glow)})`; printShape(ctx, p);
@@ -694,6 +715,18 @@
     ctx.font = '600 0.7px Inter'; ctx.textAlign = 'center'; ctx.fillStyle = '#99f6e4';
     for (const r of m.rooms) if (r.floor === floor && !r.outdoor) ctx.fillText(r.name, r.cx, r.cy + 0.25, r.w);
     if (state.journal.room) { const r = m.roomById[state.journal.room]; if (r && r.floor === floor) { ctx.strokeStyle = '#facc15'; ctx.lineWidth = 0.2; ctx.strokeRect(r.x, r.y, r.w, r.h); } }
+    // Stairs, labelled with where they lead.
+    for (const s of m.stairs) {
+      for (const [a, b] of [[s.a, s.b], [s.b, s.a]]) {
+        if (a.floor !== floor) continue;
+        const up = m.floors[b.floor].level > m.floors[floor].level;
+        ctx.fillStyle = '#facc15'; ctx.fillRect(a.x - 0.65, a.y - 0.95, 1.3, 1.9);
+        ctx.fillStyle = '#04110f'; ctx.font = '700 1px Inter'; ctx.textAlign = 'center';
+        ctx.fillText(up ? '▲' : '▼', a.x, a.y + 0.35);
+        ctx.fillStyle = '#facc15'; ctx.font = '600 0.65px Inter';
+        ctx.fillText(`to ${m.floors[b.floor].name}`, a.x, a.y + 1.7);
+      }
+    }
     if (truck) {
       for (const s of truck.sensors) {
         if (s.floor !== floor) continue;

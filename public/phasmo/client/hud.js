@@ -47,6 +47,7 @@
     footstep: 'Someone walking', window_knock: 'Tapping on a window', piano: 'A piano key', guitar: 'Guitar strings', phone: 'A phone rings',
     tv_on: 'The TV comes on', tv_off: 'The TV cuts out', car_alarm: 'Car alarm', microwave: 'Microwave beeps', drawers: 'A drawer', closet: 'A cabinet door',
     fence: 'A fence rattles', pipe: 'Metal clangs', whine: 'Metal whines', scrape: 'Scraping wood', unlock: 'A lock clicks open', flush: 'A toilet flushes',
+    stairs: 'Footsteps on the stairs',
   };
   const subs = new Map();
   function subtitle(kind, dx, dy, muffled) {
@@ -124,33 +125,86 @@
   }
 
   // ───────────────────────── journal ─────────────────────────
+  const ghostHas = (g, code) => g.evidence.includes(code) || (g.id === 'mimic' && code === 'ORB');
   function compatible(g, marks) {
     for (const ev of PH.ghosts.EVIDENCE) {
-      if (marks[ev] === 'found' && !(g.evidence.includes(ev) || (g.id === 'mimic' && ev === 'ORB'))) return false;
+      if (marks[ev] === 'found' && !ghostHas(g, ev)) return false;
       if (marks[ev] === 'no' && g.evidence.includes(ev)) return false;
     }
     return true;
+  }
+
+  // What the pointer is over. Highlighting is applied straight to the DOM (applyHover) so hovering never re-renders.
+  let hoverGhost = null, hoverEv = null;
+
+  function ghostDetail(g, marks) {
+    const chip = code => {
+      const guaranteed = (g.guaranteed || []).includes(code);
+      return `<span class="chip ${marks[code] === 'found' ? 'found' : ''}">${marks[code] === 'found' ? '✔ ' : ''}${EV[code]}${guaranteed ? ' ★' : ''}</span>`;
+    };
+    return `<h5>${esc(g.name)}${g.original ? ' <small>original</small>' : ''}</h5>
+      <div class="chips">${g.evidence.map(chip).join('')}${g.id === 'mimic' ? '<span class="chip fake">Ghost Orb (fake, always shown)</span>' : ''}</div>
+      ${(g.guaranteed || []).length ? '<p class="hint">★ always shown, even on the hardest difficulties</p>' : ''}
+      <p class="hint">Hunts around ${g.threshold}% sanity · base speed ${g.speed} m/s</p>
+      <ul>${g.tells.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
+  }
+
+  function applyHover() {
+    if (journalTab !== 'evidence' || !isOpen('journal')) return;
+    const root = $('journalBody');
+    const gid = hoverEv ? null : (hoverGhost || expanded);
+    const g = gid ? PH.ghosts.BY_ID[gid] : null;
+    for (const el of root.querySelectorAll('.ev[data-ev]')) {
+      const lit = !!g && ghostHas(g, el.dataset.ev);
+      el.classList.toggle('hl', lit);
+      el.classList.toggle('dim', !!g && !lit);
+      el.classList.toggle('src', hoverEv === el.dataset.ev);
+    }
+    for (const el of root.querySelectorAll('.ghost[data-gid]')) {
+      const lit = !!hoverEv && ghostHas(PH.ghosts.BY_ID[el.dataset.gid], hoverEv);
+      el.classList.toggle('hl', lit);
+      el.classList.toggle('dim', !!hoverEv && !lit);
+      el.classList.toggle('pinned', expanded === el.dataset.gid);
+      el.classList.toggle('active', gid === el.dataset.gid);
+    }
+    const box = $('ghostDetail');
+    if (!box) return;
+    const key = `${gid}|${JSON.stringify(S.journal.evidence)}`;
+    if (box.dataset.key === key) return;
+    box.dataset.key = key;
+    box.innerHTML = g ? ghostDetail(g, S.journal.evidence)
+      : '<p class="hint">Hover a ghost to see the evidence it can leave. Hover an evidence type to see which ghosts can leave it. Click a ghost\'s name to pin its details.</p>';
   }
 
   function renderJournal() {
     const j = S.journal;
     let body = '';
     if (journalTab === 'evidence') {
-      body = '<div class="ev-grid">' + PH.ghosts.EVIDENCE.map(ev => {
-        const st = j.evidence[ev];
-        return `<button class="ev ${st || ''}" data-ev="${ev}"><span>${st === 'found' ? '✔' : st === 'no' ? '✘' : '·'}</span>${EV[ev]}</button>`;
-      }).join('') + '</div><p class="hint">Click to cycle: found → ruled out → unknown. Harder difficulties hide some evidence.</p>';
-    } else if (journalTab === 'ghosts') {
-      body = '<div class="ghost-list">' + PH.ghosts.LIST.filter(g => S.originals || !g.original).map(g => {
-        const ok = compatible(g, j.evidence) && !j.crossed[g.id];
-        return `<div class="ghost ${ok ? '' : 'out'} ${j.guess === g.id ? 'guess' : ''}">
-          <div class="row"><button class="name" data-expand="${g.id}">${esc(g.name)}${g.original ? ' <sup>original</sup>' : ''}</button>
-          <span class="tags">${g.evidence.map(e => `<i class="${j.evidence[e] === 'found' ? 'hit' : ''}">${e}</i>`).join('')}</span>
-          <button class="btn btn-sm" data-cross="${g.id}">${j.crossed[g.id] ? 'Restore' : 'Cross out'}</button>
-          <button class="btn btn-sm btn-primary" data-guess="${g.id}">${j.guess === g.id ? '★ Guess' : 'Guess'}</button></div>
-          ${expanded === g.id ? `<ul><li>Hunts around ${g.threshold}% sanity · base ${g.speed} m/s</li>${g.tells.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
-        </div>`;
-      }).join('') + '</div>';
+      const pool = PH.ghosts.LIST.filter(g => S.originals || !g.original);
+      const possible = pool.filter(g => compatible(g, j.evidence) && !j.crossed[g.id]).length;
+      body = `<div class="inv">
+        <div class="inv-ev">
+          <h4>Evidence</h4>
+          <div class="ev-list">${PH.ghosts.EVIDENCE.map(ev => {
+            const st = j.evidence[ev];
+            return `<button class="ev ${st || ''}" data-ev="${ev}"><span>${st === 'found' ? '✔' : st === 'no' ? '✘' : '·'}</span>${EV[ev]}<i>${ev}</i></button>`;
+          }).join('')}</div>
+          <p class="hint">Click to cycle: found → ruled out → unknown. Harder difficulties hide some evidence.</p>
+          <div class="ghost-detail" id="ghostDetail"></div>
+        </div>
+        <div class="inv-gh">
+          <h4>Ghosts <small>${possible} of ${pool.length} still possible</small></h4>
+          <div class="ghost-list">${pool.map(g => {
+            const ok = compatible(g, j.evidence) && !j.crossed[g.id];
+            return `<div class="ghost ${ok ? '' : 'out'} ${j.guess === g.id ? 'guess' : ''}" data-gid="${g.id}">
+              <div class="row"><button class="name" data-expand="${g.id}">${esc(g.name)}${g.original ? ' <sup>original</sup>' : ''}</button>
+              <span class="tags">${g.evidence.map(e => `<i class="${j.evidence[e] === 'found' ? 'hit' : ''}" title="${esc(EV[e])}">${e}</i>`).join('')}</span>
+              <button class="btn btn-sm" data-cross="${g.id}">${j.crossed[g.id] ? 'Restore' : 'Cross out'}</button>
+              <button class="btn btn-sm btn-primary" data-guess="${g.id}">${j.guess === g.id ? '★ Guess' : 'Guess'}</button></div>
+            </div>`;
+          }).join('')}</div>
+        </div>
+      </div>`;
     } else if (journalTab === 'comm') {
       body = `<p>Say these with the phrase wheel (hold <kbd>${keyName('wheel')}</kbd>) or click one here.</p><div class="ev-grid">` +
         PH.misc.PHRASES.map(p => `<button class="ev" data-phrase="${p.id}">${p.spirit ? '📻 ' : '💬 '}${esc(p.text)}</button>`).join('') + '</div>';
@@ -161,14 +215,25 @@
     }
     const guess = j.guess ? PH.ghosts.BY_ID[j.guess].name : 'none yet';
     const submit = S.phase === 'journal' ? '<button class="btn btn-accent" data-submit>Submit journal</button>' : '';
+    // Keep the list's scroll position when the markup is replaced (e.g. after ticking evidence).
+    const list = $('journalBody').querySelector('.inv-gh'), side = $('journalBody').querySelector('.inv-ev');
+    const scroll = [list ? list.scrollTop : 0, side ? side.scrollTop : 0];
+    const before = lastHud.journalBody;
     set('journalBody', body);
+    if (before !== body && journalTab === 'evidence') {
+      const l = $('journalBody').querySelector('.inv-gh'), s = $('journalBody').querySelector('.inv-ev');
+      if (l) l.scrollTop = scroll[0];
+      if (s) s.scrollTop = scroll[1];
+    }
     set('journalFoot', `<span>Current guess: <b>${esc(guess)}</b></span>${submit}`);
     for (const b of $('journal').querySelectorAll('[data-tab]')) b.classList.toggle('active', b.dataset.tab === journalTab);
+    applyHover();
   }
 
   function openJournal(tab) {
     closeAll();
-    if (tab) journalTab = tab;
+    if (tab) journalTab = tab === 'ghosts' ? 'evidence' : tab;
+    hoverGhost = hoverEv = null;
     delete lastHud.journalBody;
     open('journal'); renderJournal();
     PH.audio.play('journal', { gain: 0.6 });
@@ -358,6 +423,16 @@
       else if (d.skip !== undefined) S.tutorialStep++;
     });
     $('truck').addEventListener('change', e => { if (e.target.id === 'roomMark' && e.target.value) { send({ type: 'ph-act', act: 'truck', cmd: 'room', id: e.target.value }); e.target.blur(); } });
+    // Hovering a ghost lights up its evidence, and hovering evidence lights up the ghosts that can leave it.
+    const body = $('journalBody');
+    body.addEventListener('mouseover', e => {
+      const g = e.target.closest('.ghost[data-gid]'), ev = e.target.closest('.ev[data-ev]');
+      const nextGhost = g ? g.dataset.gid : null, nextEv = !g && ev ? ev.dataset.ev : null;
+      if (nextGhost === hoverGhost && nextEv === hoverEv) return;
+      hoverGhost = nextGhost; hoverEv = nextEv;
+      applyHover();
+    });
+    body.addEventListener('mouseleave', () => { if (hoverGhost || hoverEv) { hoverGhost = hoverEv = null; applyHover(); } });
     $('truck').addEventListener('submit', e => {
       e.preventDefault();
       const input = $('noteInput');
