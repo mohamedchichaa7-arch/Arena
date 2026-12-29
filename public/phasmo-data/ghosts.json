@@ -1,0 +1,145 @@
+[
+  {
+    "id": "spirit",
+    "name": "Spirit",
+    "evidence": ["EMF", "SPB", "WRT"],
+    "huntThreshold": 50,
+    "speed": 1.7,
+    "speedType": "normal",
+    "tells": [
+      "Incense blocks hunts for 180 seconds (instead of normal 90s)",
+      "No special abilities - baseline ghost behavior"
+    ],
+    "abilities": {
+      "incenseDuration": 180
+    }
+  },
+  {
+    "id": "revenant",
+    "name": "Revenant",
+    "evidence": ["FRZ", "ORB", "WRT"],
+    "huntThreshold": 50,
+    "speed": 1.0,
+    "speedType": "revenant",
+    "tells": [
+      "Extremely slow (1.0 m/s) when searching for players",
+      "Very fast (3.0 m/s) once it detects a player",
+      "Speed changes are obvious and instant"
+    ],
+    "abilities": {
+      "searchSpeed": 1.0,
+      "detectedSpeed": 3.0
+    }
+  },
+  {
+    "id": "demon",
+    "name": "Demon",
+    "evidence": ["FRZ", "UV", "WRT"],
+    "huntThreshold": 70,
+    "speed": 1.7,
+    "speedType": "normal",
+    "tells": [
+      "Can hunt at 70% average sanity (most aggressive)",
+      "Hunt cooldown is 20s instead of 25s",
+      "Incense only blocks hunts for 60s instead of 90s",
+      "Crucifix range is 1.5× larger (4.5m vs 3m)"
+    ],
+    "abilities": {
+      "huntCooldown": 20,
+      "incenseDuration": 60,
+      "crucifixRange": 1.5
+    }
+  },
+  {
+    "id": "hantu",
+    "name": "Hantu",
+    "evidence": ["FRZ", "ORB", "UV"],
+    "huntThreshold": 50,
+    "speed": 1.4,
+    "speedType": "hantu",
+    "tells": [
+      "Freezing temperature is GUARANTEED evidence (cannot be hidden)",
+      "Faster in cold rooms (up to 2.7 m/s), slower in warm (down to 1.4 m/s)",
+      "Never turns the fuse box back on",
+      "Visible breath during hunts when power is off"
+    ],
+    "abilities": {
+      "minSpeed": 1.4,
+      "maxSpeed": 2.7,
+      "neverTurnsFuseBoxOn": true,
+      "visibleBreathInHunt": true
+    }
+  },
+  {
+    "id": "mare",
+    "name": "Mare",
+    "evidence": ["ORB", "SPB", "WRT"],
+    "huntThreshold": 60,
+    "speed": 1.7,
+    "speedType": "normal",
+    "tells": [
+      "Hunts at 60% sanity in dark rooms, 40% in lit rooms",
+      "Turns lights off frequently, never turns them on",
+      "More active in the dark"
+    ],
+    "abilities": {
+      "huntThresholdDark": 60,
+      "huntThresholdLight": 40,
+      "neverTurnsLightsOn": true,
+      "prefersDark": true
+    }
+  },
+  {
+    "id": "banshee",
+    "name": "Banshee",
+    "evidence": ["DOTS", "ORB", "UV"],
+    "huntThreshold": 50,
+    "speed": 1.7,
+    "speedType": "normal",
+    "tells": [
+      "Targets one specific player (chosen at start)",
+      "Hunts based on target's sanity, not average team sanity",
+      "Always female ghost",
+      "Unique wail sound on parabolic microphone"
+    ],
+    "abilities": {
+      "targetBased": true,
+      "alwaysFemale": true,
+      "uniqueSound": "wail"
+    }
+  },
+  {
+    "id": "wraith",
+    "name": "Wraith",
+    "evidence": ["DOTS", "EMF", "SPB"],
+    "huntThreshold": 50,
+    "speed": 1.7,
+    "speedType": "normal",
+    "tells": [
+      "Never steps in salt (no footprints visible)",
+      "Can teleport to random player locations",
+      "Generates EMF at teleport destination"
+    ],
+    "abilities": {
+      "neverStepsInSalt": true,
+      "canTeleport": true
+    }
+  },
+  {
+    "id": "shade",
+    "name": "Shade",
+    "evidence": ["EMF", "FRZ", "WRT"],
+    "huntThreshold": 35,
+    "speed": 1.7,
+    "speedType": "normal",
+    "tells": [
+      "Very shy - won't perform actions if players are in the room",
+      "Only hunts at 35% sanity or below (very late)",
+      "Hard to get evidence early in game"
+    ],
+    "abilities": {
+      "shy": true,
+      "lowActivity": true
+    }
+  }
+]

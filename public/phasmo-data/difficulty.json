@@ -1,0 +1,57 @@
+{
+  "presets": [
+    {
+      "id": "amateur",
+      "name": "Amateur",
+      "unlockLevel": 0,
+      "multiplier": 1,
+      "settings": {
+        "startingSanity": 100,
+        "sanityDrain": 100,
+        "pillRestoration": 40,
+        "evidenceGiven": 3,
+        "setupTime": 300,
+        "huntDuration": "low",
+        "gracePeriod": 5,
+        "killsExtendHunts": false,
+        "ghostSpeed": 100,
+        "playerSpeed": 100,
+        "sprinting": true,
+        "flashlights": true,
+        "loseItems": true,
+        "friendlyGhost": false
+      }
+    }
+  ],
+  "huntDurationValues": {
+    "small": {
+      "low": 15,
+      "medium": 20,
+      "high": 30
+    },
+    "medium": {
+      "low": 30,
+      "medium": 40,
+      "high": 50
+    },
+    "large": {
+      "low": 40,
+      "medium": 50,
+      "high": 60
+    }
+  },
+  "sanityDrainRates": {
+    "small": {
+      "setup": 0.09,
+      "investigation": 0.12
+    },
+    "medium": {
+      "setup": 0.05,
+      "investigation": 0.08
+    },
+    "large": {
+      "setup": 0.03,
+      "investigation": 0.05
+    }
+  }
+}

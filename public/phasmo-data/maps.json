@@ -1,0 +1,185 @@
+{
+  "id": "willow_street",
+  "name": "Willow Street House",
+  "size": "small",
+  "maxPlayers": 4,
+  "floors": [
+    {
+      "index": 0,
+      "name": "Ground Floor",
+      "width": 30,
+      "height": 25,
+      "tiles": [
+        {"type": "floor", "x": 2, "y": 2, "w": 26, "h": 21}
+      ],
+      "walls": [
+        {"x1": 2, "y1": 2, "x2": 28, "y2": 2},
+        {"x1": 28, "y1": 2, "x2": 28, "y2": 23},
+        {"x1": 28, "y1": 23, "x2": 2, "y2": 23},
+        {"x1": 2, "y1": 23, "x2": 2, "y2": 2},
+        {"x1": 15, "y1": 2, "x2": 15, "y2": 10},
+        {"x1": 15, "y1": 10, "x2": 28, "y2": 10},
+        {"x1": 15, "y1": 15, "x2": 28, "y2": 15},
+        {"x1": 10, "y1": 10, "x2": 10, "y2": 23}
+      ],
+      "doors": [
+        {"id": "d_front", "x": 8, "y": 2, "orientation": "horizontal", "startOpen": false},
+        {"id": "d_living_kitchen", "x": 10, "y": 12, "orientation": "vertical", "startOpen": true},
+        {"id": "d_kitchen_hall", "x": 15, "y": 7, "orientation": "vertical", "startOpen": true},
+        {"id": "d_hall_dining", "x": 20, "y": 10, "orientation": "horizontal", "startOpen": true},
+        {"id": "d_hall_bedroom", "x": 20, "y": 15, "orientation": "horizontal", "startOpen": false},
+        {"id": "d_hall_bath", "x": 15, "y": 20, "orientation": "horizontal", "startOpen": false}
+      ],
+      "rooms": [
+        {
+          "id": "living_room",
+          "name": "Living Room",
+          "bounds": {"x": 2, "y": 2, "w": 8, "h": 21},
+          "ghostCandidate": true,
+          "lightId": "l_living"
+        },
+        {
+          "id": "kitchen",
+          "name": "Kitchen",
+          "bounds": {"x": 10, "y": 2, "w": 5, "h": 8},
+          "ghostCandidate": true,
+          "lightId": "l_kitchen"
+        },
+        {
+          "id": "hallway",
+          "name": "Hallway",
+          "bounds": {"x": 15, "y": 10, "w": 13, "h": 5},
+          "ghostCandidate": false,
+          "lightId": "l_hall"
+        },
+        {
+          "id": "dining_room",
+          "name": "Dining Room",
+          "bounds": {"x": 15, "y": 2, "w": 13, "h": 8},
+          "ghostCandidate": true,
+          "lightId": "l_dining"
+        },
+        {
+          "id": "bedroom_ground",
+          "name": "Guest Bedroom",
+          "bounds": {"x": 15, "y": 15, "w": 13, "h": 8},
+          "ghostCandidate": true,
+          "lightId": "l_bed_ground"
+        },
+        {
+          "id": "bathroom_ground",
+          "name": "Bathroom",
+          "bounds": {"x": 10, "y": 15, "w": 5, "h": 8},
+          "ghostCandidate": true,
+          "lightId": "l_bath_ground"
+        }
+      ],
+      "lights": [
+        {"id": "l_living", "x": 6, "y": 12, "radius": 6, "room": "living_room"},
+        {"id": "l_kitchen", "x": 12.5, "y": 6, "radius": 4, "room": "kitchen"},
+        {"id": "l_hall", "x": 21, "y": 12.5, "radius": 5, "room": "hallway"},
+        {"id": "l_dining", "x": 21, "y": 6, "radius": 5, "room": "dining_room"},
+        {"id": "l_bed_ground", "x": 21, "y": 19, "radius": 5, "room": "bedroom_ground"},
+        {"id": "l_bath_ground", "x": 12.5, "y": 19, "radius": 3, "room": "bathroom_ground"}
+      ],
+      "furniture": [
+        {"type": "couch", "x": 4, "y": 8, "w": 2, "h": 1, "rotation": 0},
+        {"type": "table", "x": 6, "y": 15, "w": 1.5, "h": 1, "rotation": 0},
+        {"type": "counter", "x": 11, "y": 3, "w": 3, "h": 1, "rotation": 0},
+        {"type": "table", "x": 20, "y": 5, "w": 2, "h": 1.5, "rotation": 0},
+        {"type": "bed", "x": 17, "y": 17, "w": 2, "h": 1.5, "rotation": 0},
+        {"type": "sink", "x": 11, "y": 20, "w": 1, "h": 0.5, "rotation": 0}
+      ],
+      "hidingSpots": [
+        {"id": "h_living_closet", "x": 3, "y": 5, "type": "closet"},
+        {"id": "h_bedroom_closet", "x": 26, "y": 17, "type": "closet"}
+      ],
+      "spawns": {
+        "truck": {"x": 0, "y": 12},
+        "players": [
+          {"x": 1, "y": 11},
+          {"x": 1, "y": 12},
+          {"x": 1, "y": 13},
+          {"x": 1, "y": 14}
+        ],
+        "fuseBox": [
+          {"x": 27, "y": 22}
+        ]
+      }
+    },
+    {
+      "index": 1,
+      "name": "Upstairs",
+      "width": 30,
+      "height": 25,
+      "tiles": [
+        {"type": "floor", "x": 10, "y": 2, "w": 18, "h": 21}
+      ],
+      "walls": [
+        {"x1": 10, "y1": 2, "x2": 28, "y2": 2},
+        {"x1": 28, "y1": 2, "x2": 28, "y2": 23},
+        {"x1": 28, "y1": 23, "x2": 10, "y2": 23},
+        {"x1": 10, "y1": 23, "x2": 10, "y2": 2},
+        {"x1": 10, "y1": 10, "x2": 20, "y2": 10},
+        {"x1": 20, "y1": 10, "x2": 20, "y2": 2},
+        {"x1": 15, "y1": 15, "x2": 28, "y2": 15}
+      ],
+      "doors": [
+        {"id": "d_up_hall_master", "x": 15, "y": 10, "orientation": "horizontal", "startOpen": false},
+        {"id": "d_up_hall_bedroom2", "x": 20, "y": 7, "orientation": "vertical", "startOpen": false},
+        {"id": "d_up_hall_bath", "x": 20, "y": 15, "orientation": "horizontal", "startOpen": false}
+      ],
+      "rooms": [
+        {
+          "id": "upstairs_hall",
+          "name": "Upstairs Hallway",
+          "bounds": {"x": 10, "y": 10, "w": 5, "h": 13},
+          "ghostCandidate": false,
+          "lightId": "l_up_hall"
+        },
+        {
+          "id": "master_bedroom",
+          "name": "Master Bedroom",
+          "bounds": {"x": 10, "y": 2, "w": 10, "h": 8},
+          "ghostCandidate": true,
+          "lightId": "l_master"
+        },
+        {
+          "id": "bedroom_2",
+          "name": "Bedroom",
+          "bounds": {"x": 20, "y": 2, "w": 8, "h": 8},
+          "ghostCandidate": true,
+          "lightId": "l_bed2"
+        },
+        {
+          "id": "bathroom_up",
+          "name": "Upstairs Bathroom",
+          "bounds": {"x": 15, "y": 15, "w": 13, "h": 8},
+          "ghostCandidate": true,
+          "lightId": "l_bath_up"
+        }
+      ],
+      "lights": [
+        {"id": "l_up_hall", "x": 12.5, "y": 16, "radius": 5, "room": "upstairs_hall"},
+        {"id": "l_master", "x": 15, "y": 6, "radius": 5, "room": "master_bedroom"},
+        {"id": "l_bed2", "x": 24, "y": 6, "radius": 4, "room": "bedroom_2"},
+        {"id": "l_bath_up", "x": 21, "y": 19, "radius": 4, "room": "bathroom_up"}
+      ],
+      "furniture": [
+        {"type": "bed", "x": 12, "y": 4, "w": 2, "h": 1.5, "rotation": 0},
+        {"type": "dresser", "x": 17, "y": 3, "w": 1.5, "h": 0.8, "rotation": 0},
+        {"type": "bed", "x": 22, "y": 4, "w": 1.5, "h": 2, "rotation": 90},
+        {"type": "desk", "x": 25, "y": 7, "w": 2, "h": 1, "rotation": 0},
+        {"type": "bathtub", "x": 17, "y": 20, "w": 2, "h": 1, "rotation": 0}
+      ],
+      "hidingSpots": [
+        {"id": "h_master_closet", "x": 11, "y": 8, "type": "closet"},
+        {"id": "h_bed2_closet", "x": 26, "y": 8, "type": "closet"}
+      ],
+      "spawns": {}
+    }
+  ],
+  "stairs": [
+    {"floor1": 0, "x1": 12.5, "y1": 10, "floor2": 1, "x2": 12.5, "y2": 23}
+  ]
+}

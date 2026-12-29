@@ -1,0 +1,327 @@
+[
+  {
+    "id": "flashlight",
+    "name": "Flashlight",
+    "category": "light",
+    "slot": "main",
+    "maxPerContract": 4,
+    "consumable": false,
+    "tiers": [
+      {
+        "tier": 1,
+        "unlockLevel": 0,
+        "unlockCost": 0,
+        "price": 30,
+        "range": 15,
+        "intensity": 0.33,
+        "coneAngle": 40,
+        "description": "Basic flashlight - narrow beam, low intensity"
+      },
+      {
+        "tier": 2,
+        "unlockLevel": 18,
+        "unlockCost": 3000,
+        "price": 30,
+        "range": 18,
+        "intensity": 0.66,
+        "coneAngle": 40,
+        "description": "Improved flashlight - brighter beam"
+      },
+      {
+        "tier": 3,
+        "unlockLevel": 34,
+        "unlockCost": 3000,
+        "price": 30,
+        "range": 20,
+        "intensity": 1.0,
+        "coneAngle": 60,
+        "description": "Professional flashlight - wide bright beam"
+      }
+    ]
+  },
+  {
+    "id": "emf",
+    "name": "EMF Reader",
+    "category": "evidence",
+    "slot": "main",
+    "maxPerContract": 2,
+    "consumable": false,
+    "evidenceType": "EMF",
+    "tiers": [
+      {
+        "tier": 1,
+        "unlockLevel": 0,
+        "unlockCost": 0,
+        "price": 45,
+        "range": 1.7,
+        "accuracy": 0.33,
+        "description": "Basic EMF detector - short range"
+      },
+      {
+        "tier": 2,
+        "unlockLevel": 18,
+        "unlockCost": 3000,
+        "price": 45,
+        "range": 2.0,
+        "accuracy": 0.66,
+        "features": ["audioFeedback", "ledDisplay"],
+        "description": "K2 EMF Reader with audio and LED display"
+      },
+      {
+        "tier": 3,
+        "unlockLevel": 46,
+        "unlockCost": 4500,
+        "price": 45,
+        "range": 3.5,
+        "accuracy": 1.0,
+        "features": ["tracking", "direction", "multipleSpots"],
+        "description": "Advanced EMF tracker - shows direction and tracks 3 spots"
+      }
+    ]
+  },
+  {
+    "id": "spirit_box",
+    "name": "Spirit Box",
+    "category": "evidence",
+    "slot": "main",
+    "maxPerContract": 2,
+    "consumable": false,
+    "evidenceType": "SPB",
+    "tiers": [
+      {
+        "tier": 1,
+        "unlockLevel": 0,
+        "unlockCost": 0,
+        "price": 50,
+        "range": 3,
+        "responseChance": 0.33,
+        "description": "Basic Spirit Box - low quality audio"
+      },
+      {
+        "tier": 2,
+        "unlockLevel": 23,
+        "unlockCost": 3000,
+        "price": 50,
+        "range": 4,
+        "responseChance": 0.66,
+        "features": ["display", "betterQuality"],
+        "description": "Improved Spirit Box with display screen"
+      },
+      {
+        "tier": 3,
+        "unlockLevel": 46,
+        "unlockCost": 3000,
+        "price": 50,
+        "range": 5,
+        "responseChance": 1.0,
+        "features": ["dualChannel", "noiseFilter"],
+        "description": "Professional Spirit Box - dual channel with noise filter"
+      }
+    ]
+  },
+  {
+    "id": "uv_light",
+    "name": "UV Light",
+    "category": "evidence",
+    "slot": "main",
+    "maxPerContract": 2,
+    "consumable": false,
+    "evidenceType": "UV",
+    "tiers": [
+      {
+        "tier": 1,
+        "unlockLevel": 0,
+        "unlockCost": 0,
+        "price": 35,
+        "range": 5,
+        "coneAngle": 30,
+        "chargeTime": 5,
+        "description": "UV flashlight - narrow beam, slow charge"
+      },
+      {
+        "tier": 2,
+        "unlockLevel": 18,
+        "unlockCost": 3000,
+        "price": 35,
+        "range": 8,
+        "coneAngle": 90,
+        "chargeTime": 10,
+        "glowstick": true,
+        "description": "UV glowstick - area light, lasts 60 seconds"
+      },
+      {
+        "tier": 3,
+        "unlockLevel": 46,
+        "unlockCost": 2000,
+        "price": 35,
+        "range": 10,
+        "coneAngle": 60,
+        "chargeTime": 1.5,
+        "description": "Wide UV beam - fast charging"
+      }
+    ]
+  },
+  {
+    "id": "thermometer",
+    "name": "Thermometer",
+    "category": "evidence",
+    "slot": "main",
+    "maxPerContract": 2,
+    "consumable": false,
+    "evidenceType": "FRZ",
+    "tiers": [
+      {
+        "tier": 1,
+        "unlockLevel": 0,
+        "unlockCost": 0,
+        "price": 30,
+        "accuracy": 0.33,
+        "samplingSpeed": "slow",
+        "description": "Basic thermometer - slow readings"
+      },
+      {
+        "tier": 2,
+        "unlockLevel": 27,
+        "unlockCost": 3000,
+        "price": 30,
+        "accuracy": 0.66,
+        "samplingSpeed": "medium",
+        "features": ["digital"],
+        "description": "Digital thermometer - faster sampling"
+      },
+      {
+        "tier": 3,
+        "unlockLevel": 65,
+        "unlockCost": 3000,
+        "price": 30,
+        "accuracy": 1.0,
+        "samplingSpeed": "fast",
+        "features": ["infrared"],
+        "description": "IR thermometer - instant air temperature"
+      }
+    ]
+  },
+  {
+    "id": "video_camera",
+    "name": "Video Camera",
+    "category": "evidence",
+    "slot": "main",
+    "maxPerContract": 4,
+    "consumable": false,
+    "evidenceType": "ORB",
+    "tiers": [
+      {
+        "tier": 1,
+        "unlockLevel": 0,
+        "unlockCost": 0,
+        "price": 50,
+        "quality": 0.33,
+        "nightVision": true,
+        "photoBonus": 0,
+        "description": "Basic camera with night vision"
+      },
+      {
+        "tier": 2,
+        "unlockLevel": 27,
+        "unlockCost": 3000,
+        "price": 50,
+        "quality": 0.66,
+        "nightVision": true,
+        "photoBonus": 1,
+        "description": "Improved camera - better quality, +$1 photo bonus"
+      },
+      {
+        "tier": 3,
+        "unlockLevel": 49,
+        "unlockCost": 3000,
+        "price": 50,
+        "quality": 1.0,
+        "nightVision": true,
+        "photoBonus": 2,
+        "description": "Professional camera - high quality, +$2 photo bonus"
+      }
+    ]
+  },
+  {
+    "id": "writing_book",
+    "name": "Ghost Writing Book",
+    "category": "evidence",
+    "slot": "main",
+    "maxPerContract": 2,
+    "consumable": false,
+    "evidenceType": "WRT",
+    "tiers": [
+      {
+        "tier": 1,
+        "unlockLevel": 0,
+        "unlockCost": 0,
+        "price": 40,
+        "range": 3,
+        "interactionRate": 0.33,
+        "description": "Basic writing book - low trigger rate"
+      },
+      {
+        "tier": 2,
+        "unlockLevel": 23,
+        "unlockCost": 3000,
+        "price": 40,
+        "range": 4,
+        "interactionRate": 0.66,
+        "description": "Improved book - better trigger rate"
+      },
+      {
+        "tier": 3,
+        "unlockLevel": 55,
+        "unlockCost": 3000,
+        "price": 40,
+        "range": 5,
+        "interactionRate": 1.0,
+        "description": "Professional book - highest trigger rate and range"
+      }
+    ]
+  },
+  {
+    "id": "dots",
+    "name": "D.O.T.S. Projector",
+    "category": "evidence",
+    "slot": "main",
+    "maxPerContract": 2,
+    "consumable": false,
+    "evidenceType": "DOTS",
+    "tiers": [
+      {
+        "tier": 1,
+        "unlockLevel": 0,
+        "unlockCost": 0,
+        "price": 65,
+        "range": 5,
+        "coneAngle": 30,
+        "handheld": true,
+        "description": "Handheld laser pen - narrow projection"
+      },
+      {
+        "tier": 2,
+        "unlockLevel": 27,
+        "unlockCost": 3000,
+        "price": 65,
+        "range": 2.5,
+        "coneAngle": 90,
+        "handheld": false,
+        "placeable": true,
+        "description": "Placeable area projector"
+      },
+      {
+        "tier": 3,
+        "unlockLevel": 49,
+        "unlockCost": 3000,
+        "price": 65,
+        "range": 7,
+        "coneAngle": 60,
+        "handheld": false,
+        "placeable": true,
+        "motorized": true,
+        "description": "Motorized scanner - wide coverage, rotates automatically"
+      }
+    ]
+  }
+]

@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Phasmophobia - Arena</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: linear-gradient(135deg, #0a0a0f 0%, #1a0f2e 100%);
+      color: #e0e0ff;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #container {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+    }
+
+    #header {
+      padding: 1rem;
+      background: rgba(0, 0, 0, 0.3);
+      border-bottom: 1px solid rgba(138, 92, 246, 0.3);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    #header h1 {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 1.5rem;
+      font-weight: 700;
+      background: linear-gradient(90deg, #a78bfa 0%, #06b6d4 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    #status {
+      font-size: 0.9rem;
+      color: #94a3b8;
+    }
+
+    #main {
+      flex: 1;
+      display: flex;
+      position: relative;
+      overflow: hidden;
+    }
+
+    #gameCanvas {
+      flex: 1;
+      background: #0f0f1a;
+      cursor: crosshair;
+    }
+
+    #sidebar {
+      width: 300px;
+      background: rgba(0, 0, 0, 0.5);
+      border-left: 1px solid rgba(138, 92, 246, 0.3);
+      padding: 1rem;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .panel {
+      background: rgba(20, 20, 35, 0.8);
+      border: 1px solid rgba(138, 92, 246, 0.3);
+      border-radius: 8px;
+      padding: 1rem;
+    }
+
+    .panel-title {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: #a78bfa;
+      margin-bottom: 0.75rem;
+      text-transform: uppercase;
+    }
+
+    .player-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    .player-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.5rem;
+      background: rgba(138, 92, 246, 0.1);
+      border-radius: 4px;
+      font-size: 0.85rem;
+    }
+
+    .player-name {
+      font-weight: 600;
+      color: #e0e0ff;
+    }
+
+    .player-sanity {
+      font-size: 0.8rem;
+      color: #06b6d4;
+    }
+
+    button {
+      padding: 0.75rem 1.5rem;
+      background: linear-gradient(135deg, #8b5cf6 0%, #06b6d4 100%);
+      border: none;
+      border-radius: 6px;
+      color: white;
+      font-family: 'Inter', sans-serif;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    button:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(139, 92, 246, 0.4);
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    #lobby {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(20, 20, 35, 0.95);
+      border: 2px solid rgba(138, 92, 246, 0.5);
+      border-radius: 12px;
+      padding: 2rem;
+      min-width: 400px;
+      text-align: center;
+      z-index: 100;
+    }
+
+    #lobby h2 {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 1.8rem;
+      margin-bottom: 1.5rem;
+      background: linear-gradient(90deg, #a78bfa 0%, #06b6d4 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .lobby-section {
+      margin-bottom: 1.5rem;
+    }
+
+    .lobby-section label {
+      display: block;
+      font-size: 0.9rem;
+      color: #94a3b8;
+      margin-bottom: 0.5rem;
+      text-align: left;
+    }
+
+    select {
+      width: 100%;
+      padding: 0.75rem;
+      background: rgba(0, 0, 0, 0.3);
+      border: 1px solid rgba(138, 92, 246, 0.3);
+      border-radius: 6px;
+      color: #e0e0ff;
+      font-family: 'Inter', sans-serif;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+
+    select:focus {
+      outline: none;
+      border-color: #8b5cf6;
+    }
+
+    #message {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(20, 20, 35, 0.95);
+      border: 2px solid rgba(138, 92, 246, 0.5);
+      border-radius: 12px;
+      padding: 2rem;
+      text-align: center;
+      z-index: 200;
+      display: none;
+    }
+
+    #message h3 {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 1.5rem;
+      color: #a78bfa;
+      margin-bottom: 1rem;
+    }
+
+    #message p {
+      font-size: 1rem;
+      color: #e0e0ff;
+      margin-bottom: 1.5rem;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div id="container">
+    <div id="header">
+      <h1>👻 Phasmophobia</h1>
+      <div id="status">Connecting...</div>
+    </div>
+
+    <div id="main">
+      <canvas id="gameCanvas"></canvas>
+
+      <div id="sidebar">
+        <div class="panel">
+          <div class="panel-title">Players</div>
+          <div id="playerList" class="player-list"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">Equipment</div>
+          <div id="equipmentList"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-title">Journal</div>
+          <div id="journalContent">
+            <p style="font-size: 0.85rem; color: #94a3b8;">Evidence will appear here...</p>
+          </div>
+        </div>
+      </div>
+
+      <div id="lobby" class="hidden">
+        <h2>Investigation Setup</h2>
+
+        <div class="lobby-section">
+          <label for="mapSelect">Map</label>
+          <select id="mapSelect">
+            <option value="willow_street">Willow Street House</option>
+          </select>
+        </div>
+
+        <div class="lobby-section">
+          <label for="difficultySelect">Difficulty</label>
+          <select id="difficultySelect">
+            <option value="amateur">Amateur</option>
+          </select>
+        </div>
+
+        <button id="startBtn">Start Investigation</button>
+      </div>
+
+      <div id="message">
+        <h3 id="messageTitle">Message</h3>
+        <p id="messageText"></p>
+        <button id="messageBtn">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="phasmo.js"></script>
+</body>
+</html>

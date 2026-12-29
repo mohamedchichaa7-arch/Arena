@@ -115,9 +115,9 @@ async function ensureFirestoreIndexes() {
 
 
 // For maze: lower score (time) is better. For all others: higher is better.
-const VALID_GAMES = new Set(['maze', 'tetris', 'tictactoe', 'bluffrummy', 'rami', 'pool', 'battleship', 'egame', 'snakesladders', 'uno', 'tanks', 'bomberman', 'minesweeper', 'barricade', 'td', 'ballescape', 'sudoku', 'geoguessr', 'memoryduel', 'cryptogram', 'cryptogram_easy', 'cryptogram_normal', 'cryptogram_hard', 'cryptogram_expert', 'domino', 'beatrush', 'hangman', 'wordle', 'chessstratego']);
+const VALID_GAMES = new Set(['maze', 'tetris', 'tictactoe', 'bluffrummy', 'rami', 'pool', 'battleship', 'egame', 'snakesladders', 'uno', 'tanks', 'bomberman', 'minesweeper', 'barricade', 'td', 'ballescape', 'sudoku', 'geoguessr', 'memoryduel', 'cryptogram', 'cryptogram_easy', 'cryptogram_normal', 'cryptogram_hard', 'cryptogram_expert', 'domino', 'beatrush', 'hangman', 'wordle', 'chessstratego', 'phasmo']);
 const LOWER_IS_BETTER = new Set(['maze']);
-const WIN_INCREMENT_GAMES = new Set(['tictactoe', 'bluffrummy', 'rami', 'pool', 'battleship', 'egame', 'snakesladders', 'uno', 'tanks', 'bomberman', 'barricade', 'td', 'sudoku', 'geoguessr', 'memoryduel', 'cryptogram', 'domino', 'hangman', 'wordle', 'chessstratego']);
+const WIN_INCREMENT_GAMES = new Set(['tictactoe', 'bluffrummy', 'rami', 'pool', 'battleship', 'egame', 'snakesladders', 'uno', 'tanks', 'bomberman', 'barricade', 'td', 'sudoku', 'geoguessr', 'memoryduel', 'cryptogram', 'domino', 'hangman', 'wordle', 'chessstratego', 'phasmo']);
 
 const ROOM_PW_SECRET = process.env.ROOM_PW_SECRET || 'arena-room-secret-default';
 function hashRoomPw(pw) { return createHmac('sha256', ROOM_PW_SECRET).update(pw).digest('hex'); }
@@ -146,7 +146,7 @@ const MIME = {
 const PUBLIC = path.join(__dirname, 'public');
 
 // Route /maze and /tetris to their HTML files
-const ROUTES = { '/': '/lobby.html', '/maze': '/maze.html', '/tetris': '/tetris.html', '/tictactoe': '/tictactoe.html', '/bluffrummy': '/bluffrummy.html', '/rami': '/rami.html', '/pool': '/pool.html', '/battleship': '/battleship.html', '/egame': '/egame.html', '/snakesladders': '/snakesladders.html', '/uno': '/uno.html', '/tanks': '/tanks.html', '/bomberman': '/bomberman.html', '/minesweeper': '/minesweeper.html', '/barricade': '/barricade.html', '/td': '/td.html', '/ballescape': '/ballescape.html', '/darkweb': '/darkweb.html', '/sudoku': '/sudoku.html', '/geoguessr': '/geoguessr.html', '/memoryduel': '/memoryduel.html', '/cryptogram': '/cryptogram.html', '/domino': '/domino.html', '/beatrush': '/beatrush.html', '/hangman': '/hangman.html', '/wordle': '/wordle.html', '/chessstratego': '/chessstratego.html' };
+const ROUTES = { '/': '/lobby.html', '/maze': '/maze.html', '/tetris': '/tetris.html', '/tictactoe': '/tictactoe.html', '/bluffrummy': '/bluffrummy.html', '/rami': '/rami.html', '/pool': '/pool.html', '/battleship': '/battleship.html', '/egame': '/egame.html', '/snakesladders': '/snakesladders.html', '/uno': '/uno.html', '/tanks': '/tanks.html', '/bomberman': '/bomberman.html', '/minesweeper': '/minesweeper.html', '/barricade': '/barricade.html', '/td': '/td.html', '/ballescape': '/ballescape.html', '/darkweb': '/darkweb.html', '/sudoku': '/sudoku.html', '/geoguessr': '/geoguessr.html', '/memoryduel': '/memoryduel.html', '/cryptogram': '/cryptogram.html', '/domino': '/domino.html', '/beatrush': '/beatrush.html', '/hangman': '/hangman.html', '/wordle': '/wordle.html', '/chessstratego': '/chessstratego.html', '/phasmo': '/phasmo.html' };
 
 const httpServer = http.createServer((req, res) => {
   const urlPath = req.url.split('?')[0];
@@ -783,6 +783,17 @@ function removeFromRoom(conn) {
     }
   }
   if (room.cs) csOnLeave(room, conn);
+  if (room.phasmo && room.phasmo.active) {
+    if (room.phasmo.tickInterval) clearInterval(room.phasmo.tickInterval);
+    if (room.players.size === 0) {
+      room.phasmo = null;
+    } else {
+      room.phasmo.active = false;
+      room.status = 'waiting';
+      broadcastRoom(room.id, { type: 'phasmo-player-left', playerId: conn.id });
+      broadcastLobby();
+    }
+  }
 
   // Remove empty rooms
   if (room.players.size === 0) {
@@ -790,7 +801,7 @@ function removeFromRoom(conn) {
     rooms.delete(conn.roomId);
   } else {
     // Don't reset status if an active game is still running
-    const hasActiveGame = (room.uno?.active) || (room.br?.active) || (room.sl?.active) || (room.rami?.roundActive) || (room.tanks?.active) || (room.bomberman?.active) || (room.minesweeper?.active) || (room.barricade?.active) || (room.td?.active) || (room.sudoku?.active) || (room.geo?.active) || (room.md?.active) || (room.cg?.active) || (room.domino?.active) || (room.beatrush?.active) || (room.hangman?.active) || (room.wordle?.active) || (room.cs?.active);
+    const hasActiveGame = (room.uno?.active) || (room.br?.active) || (room.sl?.active) || (room.rami?.roundActive) || (room.tanks?.active) || (room.bomberman?.active) || (room.minesweeper?.active) || (room.barricade?.active) || (room.td?.active) || (room.sudoku?.active) || (room.geo?.active) || (room.md?.active) || (room.cg?.active) || (room.domino?.active) || (room.beatrush?.active) || (room.hangman?.active) || (room.wordle?.active) || (room.cs?.active) || (room.phasmo?.active);
     if (!hasActiveGame) room.status = 'waiting';
   }
   conn.mode = 'lobby';
@@ -886,9 +897,9 @@ wss.on('connection', (ws, req) => {
       }
 
       case 'create-room': {
-        const type = msg.gameType === 'tetris' ? 'tetris' : msg.gameType === 'tictactoe' ? 'tictactoe' : msg.gameType === 'bluffrummy' ? 'bluffrummy' : msg.gameType === 'rami' ? 'rami' : msg.gameType === 'pool' ? 'pool' : msg.gameType === 'battleship' ? 'battleship' : msg.gameType === 'egame' ? 'egame' : msg.gameType === 'snakesladders' ? 'snakesladders' : msg.gameType === 'uno' ? 'uno' : msg.gameType === 'tanks' ? 'tanks' : msg.gameType === 'bomberman' ? 'bomberman' : msg.gameType === 'minesweeper' ? 'minesweeper' : msg.gameType === 'barricade' ? 'barricade' : msg.gameType === 'td' ? 'td' : msg.gameType === 'sudoku' ? 'sudoku' : msg.gameType === 'geoguessr' ? 'geoguessr' : msg.gameType === 'memoryduel' ? 'memoryduel' : msg.gameType === 'cryptogram' ? 'cryptogram' : msg.gameType === 'domino' ? 'domino' : msg.gameType === 'beatrush' ? 'beatrush' : msg.gameType === 'hangman' ? 'hangman' : msg.gameType === 'wordle' ? 'wordle' : msg.gameType === 'chessstratego' ? 'chessstratego' : 'maze';
+        const type = msg.gameType === 'tetris' ? 'tetris' : msg.gameType === 'tictactoe' ? 'tictactoe' : msg.gameType === 'bluffrummy' ? 'bluffrummy' : msg.gameType === 'rami' ? 'rami' : msg.gameType === 'pool' ? 'pool' : msg.gameType === 'battleship' ? 'battleship' : msg.gameType === 'egame' ? 'egame' : msg.gameType === 'snakesladders' ? 'snakesladders' : msg.gameType === 'uno' ? 'uno' : msg.gameType === 'tanks' ? 'tanks' : msg.gameType === 'bomberman' ? 'bomberman' : msg.gameType === 'minesweeper' ? 'minesweeper' : msg.gameType === 'barricade' ? 'barricade' : msg.gameType === 'td' ? 'td' : msg.gameType === 'sudoku' ? 'sudoku' : msg.gameType === 'geoguessr' ? 'geoguessr' : msg.gameType === 'memoryduel' ? 'memoryduel' : msg.gameType === 'cryptogram' ? 'cryptogram' : msg.gameType === 'domino' ? 'domino' : msg.gameType === 'beatrush' ? 'beatrush' : msg.gameType === 'hangman' ? 'hangman' : msg.gameType === 'wordle' ? 'wordle' : msg.gameType === 'chessstratego' ? 'chessstratego' : msg.gameType === 'phasmo' ? 'phasmo' : 'maze';
         const name = String(msg.roomName || conn.name + "'s Room").slice(0, 30);
-        const max = type === 'tictactoe' || type === 'pool' || type === 'battleship' || type === 'egame' || type === 'geoguessr' || type === 'memoryduel' || type === 'cryptogram' || type === 'beatrush' || type === 'hangman' || type === 'wordle' || type === 'chessstratego' ? 2 : type === 'domino' ? Math.min(4, Math.max(2, parseInt(msg.maxPlayers) || 4)) : type === 'bluffrummy' || type === 'snakesladders' || type === 'barricade' ? Math.min(4, Math.max(2, parseInt(msg.maxPlayers) || 4)) : type === 'rami' ? Math.min(4, Math.max(1, parseInt(msg.maxPlayers) || 4)) : type === 'uno' ? Math.min(6, Math.max(2, parseInt(msg.maxPlayers) || 6)) : type === 'tanks' || type === 'bomberman' || type === 'minesweeper' || type === 'td' ? Math.min(4, Math.max(2, parseInt(msg.maxPlayers) || 4)) : type === 'sudoku' ? Math.min(6, Math.max(2, parseInt(msg.maxPlayers) || 4)) : Math.min(8, Math.max(2, parseInt(msg.maxPlayers) || 6));
+        const max = type === 'tictactoe' || type === 'pool' || type === 'battleship' || type === 'egame' || type === 'geoguessr' || type === 'memoryduel' || type === 'cryptogram' || type === 'beatrush' || type === 'hangman' || type === 'wordle' || type === 'chessstratego' ? 2 : type === 'domino' ? Math.min(4, Math.max(2, parseInt(msg.maxPlayers) || 4)) : type === 'bluffrummy' || type === 'snakesladders' || type === 'barricade' ? Math.min(4, Math.max(2, parseInt(msg.maxPlayers) || 4)) : type === 'rami' ? Math.min(4, Math.max(1, parseInt(msg.maxPlayers) || 4)) : type === 'uno' ? Math.min(6, Math.max(2, parseInt(msg.maxPlayers) || 6)) : type === 'tanks' || type === 'bomberman' || type === 'minesweeper' || type === 'td' ? Math.min(4, Math.max(2, parseInt(msg.maxPlayers) || 4)) : type === 'sudoku' ? Math.min(6, Math.max(2, parseInt(msg.maxPlayers) || 4)) : type === 'phasmo' ? Math.min(4, Math.max(1, parseInt(msg.maxPlayers) || 4)) : Math.min(8, Math.max(2, parseInt(msg.maxPlayers) || 6));
         const rawPw = msg.password ? String(msg.password).trim().slice(0, 30) : null;
         const passwordHash = rawPw ? hashRoomPw(rawPw) : null;
         const roomId = genRoomId();
@@ -993,6 +1004,10 @@ wss.on('connection', (ws, req) => {
         // Lock barricade rooms while game is running
         if (room.status === 'playing' && room.type === 'barricade') {
           send(ws, { type: 'error', msg: 'Game in progress — this room is locked' }); break;
+        }
+        // Lock phasmo rooms while investigation is running
+        if (room.status === 'playing' && room.type === 'phasmo') {
+          send(ws, { type: 'error', msg: 'Investigation in progress — this room is locked' }); break;
         }
         // Lock tower-defense rooms while game is running
         if (room.status === 'playing' && room.type === 'td') {
@@ -3788,6 +3803,180 @@ wss.on('connection', (ws, req) => {
         break;
       }
       // ── End Chess Stratego ───────────────────────────────────────────────────
+
+      // ── Phasmo ────────────────────────────────────────────────────────────────
+      case 'phasmo-start': {
+        const room = rooms.get(conn.roomId);
+        if (!room || room.type !== 'phasmo') break;
+        if (room.players.keys().next().value !== id) break; // host only
+        if (room.phasmo?.active) break;
+
+        const mapId = msg.mapId || 'willow_street';
+        const difficultyId = msg.difficultyId || 'amateur';
+        const seed = Math.floor(Math.random() * 2147483647) + 1;
+
+        room.phasmo = {
+          seed,
+          mapId,
+          difficultyId,
+          phase: 'setup',
+          active: true,
+          players: new Map(),
+          ghostState: null,
+          startedAt: Date.now(),
+        };
+
+        // Initialize player states
+        for (const [pid, p] of room.players) {
+          room.phasmo.players.set(pid, {
+            x: 0, y: 0, floor: 0,
+            vx: 0, vy: 0,
+            sanity: 100,
+            alive: true,
+            equipment: [],
+            money: 0,
+            level: 1,
+          });
+        }
+
+        room.status = 'playing';
+        broadcastLobby();
+        broadcastRoom(room.id, {
+          type: 'phasmo-init',
+          seed,
+          mapId,
+          difficultyId,
+          phase: 'setup',
+        });
+
+        log('info', 'phasmo-start', {
+          startedBy: conn.name,
+          ip: conn.ip,
+          roomId: room.id,
+          mapId,
+          difficultyId,
+          players: room.players.size,
+        });
+        break;
+      }
+
+      case 'phasmo-input': {
+        if (conn.mode !== 'room') break;
+        const room = rooms.get(conn.roomId);
+        if (!room || !room.phasmo?.active) break;
+
+        const pState = room.phasmo.players.get(id);
+        if (!pState || !pState.alive) break;
+
+        // Update player input state
+        pState.inputLeft = !!msg.left;
+        pState.inputRight = !!msg.right;
+        pState.inputUp = !!msg.up;
+        pState.inputDown = !!msg.down;
+        pState.inputSprint = !!msg.sprint;
+        pState.angle = typeof msg.angle === 'number' ? msg.angle : 0;
+        break;
+      }
+
+      case 'phasmo-action': {
+        if (conn.mode !== 'room') break;
+        const room = rooms.get(conn.roomId);
+        if (!room || !room.phasmo?.active) break;
+
+        const pState = room.phasmo.players.get(id);
+        if (!pState || !pState.alive) break;
+
+        const action = msg.action;
+
+        if (action === 'toggle-flashlight') {
+          pState.flashlightOn = !pState.flashlightOn;
+          broadcastRoom(room.id, {
+            type: 'phasmo-player-action',
+            playerId: id,
+            action: 'toggle-flashlight',
+            state: pState.flashlightOn,
+          });
+        }
+        // Additional actions will be handled here (use equipment, interact, etc.)
+        break;
+      }
+
+      case 'phasmo-ready': {
+        if (conn.mode !== 'room') break;
+        const room = rooms.get(conn.roomId);
+        if (!room || !room.phasmo?.active || room.phasmo.phase !== 'setup') break;
+
+        const pState = room.phasmo.players.get(id);
+        if (!pState) break;
+
+        pState.ready = true;
+
+        // Check if all players are ready
+        const allReady = [...room.phasmo.players.values()].every(p => p.ready);
+
+        broadcastRoom(room.id, {
+          type: 'phasmo-player-ready',
+          playerId: id,
+          allReady,
+        });
+
+        if (allReady) {
+          room.phasmo.phase = 'investigation';
+          broadcastRoom(room.id, {
+            type: 'phasmo-phase-change',
+            phase: 'investigation',
+          });
+        }
+        break;
+      }
+
+      case 'phasmo-submit-journal': {
+        if (conn.mode !== 'room') break;
+        const room = rooms.get(conn.roomId);
+        if (!room || !room.phasmo?.active) break;
+
+        const guess = msg.ghostType || null;
+
+        // Store the guess
+        const pState = room.phasmo.players.get(id);
+        if (pState) {
+          pState.guess = guess;
+          pState.guessedAt = Date.now();
+        }
+
+        broadcastRoom(room.id, {
+          type: 'phasmo-player-guessed',
+          playerId: id,
+          guessed: true,
+        });
+
+        log('info', 'phasmo-guess', {
+          name: conn.name,
+          roomId: room.id,
+          guess,
+        });
+        break;
+      }
+
+      case 'phasmo-leave': {
+        if (conn.mode !== 'room') break;
+        const room = rooms.get(conn.roomId);
+        if (!room || !room.phasmo?.active) break;
+
+        // End the investigation
+        room.phasmo.active = false;
+        room.phasmo.phase = 'results';
+        room.status = 'waiting';
+
+        broadcastRoom(room.id, {
+          type: 'phasmo-end',
+          reason: 'left',
+        });
+
+        broadcastLobby();
+        break;
+      }
+      // ── End Phasmo ────────────────────────────────────────────────────────────
 
       case 'game-over': {
         const room = rooms.get(conn.roomId);
